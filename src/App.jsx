@@ -14,6 +14,9 @@ import Reports from './Reports.jsx';
 import Menu from './Menu.jsx';
 import Collect from './Collect.jsx';
 
+const BLINK_CSS = `@keyframes jkblink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.25;transform:scale(1.18)}}
+.jk-new{position:absolute;top:2px;right:calc(50% - 28px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#e5232d;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;animation:jkblink 1s infinite;pointer-events:none}`;
+
 const ROLE_LABEL = { owner: 'Overall admin', admin: 'Admin', supervisor: 'Supervisor', staff: 'Staff' };
 
 function Main() {
@@ -24,6 +27,7 @@ function Main() {
   const [branchId, setBranchId] = useState('');
   const [tab, setTab] = useState('board');
   const [toast, setToast] = useState('');
+  const [newCount, setNewCount] = useState(0);
 
   useEffect(() => onSession(setSession), []);
   useEffect(() => {
@@ -50,6 +54,16 @@ function Main() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  // Orders nobody has started yet: drives the red blinking alert on the Orders tab.
+  useEffect(() => {
+    if (!branchId || !me || me.role === 'customer' || me.must_change_pin) { setNewCount(0); return; }
+    let on = true;
+    const go = () => api('/api/ops/orders/new-count?branch_id=' + branchId).then((d) => { if (on) setNewCount(d.count); }).catch(() => {});
+    go();
+    const t = setInterval(go, 8000);
+    return () => { on = false; clearInterval(t); };
+  }, [branchId, me?.id, me?.must_change_pin]);
+
   if (!session) return <Auth theme={theme} />;
   if (!me) return <div className="center" style={{ paddingTop: '40vh' }}>Loading…</div>;
   if (me.must_change_pin) return <SetPin digits={me.role === 'customer' ? 4 : 6} onDone={() => setMe({ ...me, must_change_pin: false })} />;
@@ -68,6 +82,7 @@ function Main() {
 
   return (
     <div className="app">
+      <style>{BLINK_CSS}</style>
       {toast && <div className="toast">{toast}</div>}
       <header className="top">
         <img className="logo" src={logo} alt="Jekaplay" />
@@ -119,7 +134,7 @@ function Main() {
       <nav className="nav staffnav">
         <div>
           {tabs.map(([id, label, Icon]) => (
-            <button key={id} className={tab === id || (id === 'more' && moreTabs.includes(tab)) ? 'on' : ''} onClick={() => setTab(id)}><Icon size={24} />{label}</button>
+            <button key={id} style={id === 'board' ? { position: 'relative' } : undefined} className={tab === id || (id === 'more' && moreTabs.includes(tab)) ? 'on' : ''} onClick={() => setTab(id)}>{id === 'board' && newCount > 0 && <span className="jk-new" aria-label={newCount + ' new orders'}>{newCount}</span>}<Icon size={24} />{label}</button>
           ))}
         </div>
       </nav>
