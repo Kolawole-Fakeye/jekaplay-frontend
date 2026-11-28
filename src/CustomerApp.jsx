@@ -8,6 +8,7 @@ const logoFor = (theme) => (theme === 'light' ? '/jekaplay-wordmark-black.png' :
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
 const read = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const write = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
+const ALL = 'All';
 const STATUS = {
   received: 'We have your order',
   pending_payment: 'Waiting for payment',
@@ -25,7 +26,7 @@ export default function CustomerApp({ me, theme, setTheme }) {
   const [step, setStep] = useState('outlet');
   const [menu, setMenu] = useState(null);
   const [error, setError] = useState('');
-  const [cat, setCat] = useState('');
+  const [cat, setCat] = useState(ALL);
   const [cart, setCart] = useState({});
   const [open, setOpen] = useState(false);
   const [type, setType] = useState('pickup');
@@ -60,7 +61,7 @@ export default function CustomerApp({ me, theme, setTheme }) {
     if (!branch) return;
     setMenu(null);
     api('/api/public/menu?branch_code=' + branch.code, { auth: false })
-      .then((d) => { setMenu(d.menu); setCat(d.menu[0]?.category || ''); })
+      .then((d) => { setMenu(d.menu); setCat(ALL); })
       .catch((e) => setError(e.message));
   }, [branch?.id]);
 
@@ -92,6 +93,7 @@ export default function CustomerApp({ me, theme, setTheme }) {
   const last = orders && orders[0];
   const reorderable = last ? (last.items || []).filter((i) => byId[i.menu_item_id]?.is_available) : [];
   const defaultName = profile && profile.full_name === 'Jekaplay customer';
+  const dobLocked = !!profile?.birthday_locked;
 
   function chooseBranch(b) {
     setBranchId(b.id);
@@ -124,7 +126,7 @@ export default function CustomerApp({ me, theme, setTheme }) {
     try {
       const body = {};
       if (nameInput.trim()) body.full_name = nameInput.trim();
-      if (birthday) body.birthday = birthday;
+      if (birthday && !dobLocked) body.birthday = birthday;
       const d = await api('/api/me/profile', { method: 'PATCH', body });
       setProfile(d.profile); setNameInput('');
       setToast('Saved');
@@ -141,6 +143,24 @@ export default function CustomerApp({ me, theme, setTheme }) {
   }
 
   const first = defaultName ? 'there' : (profile?.full_name || me.full_name).split(' ')[0];
+
+  const dish = (m) => (
+    <div className={'card dish' + (m.is_available ? '' : ' off')} key={m.id}>
+      <div>
+        <h3>{m.name}</h3>
+        {m.description && <div className="mu">{m.description}</div>}
+        <div className="price">{naira(m.price_kobo)}</div>
+        {!m.is_available && <span className="badge">Not available now</span>}
+      </div>
+      <div className="qty">
+        {(cart[m.id] || 0) > 0 && (<>
+          <button className="qb" onClick={() => change(m.id, -1)} aria-label={'Remove one ' + m.name}><Minus size={18} /></button>
+          <span>{cart[m.id]}</span>
+        </>)}
+        <button className="qb add" disabled={!m.is_available} onClick={() => change(m.id, 1)} aria-label={'Add ' + m.name}><Plus size={18} /></button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="app">
@@ -160,8 +180,9 @@ export default function CustomerApp({ me, theme, setTheme }) {
           <div className="card">
             <label>Your name</label>
             <input value={nameInput} onChange={(e) => setNameInput(e.target.value)} placeholder={defaultName ? 'What should we call you?' : profile?.full_name} />
-            <label>Birthday (for birthday treats)</label>
-            <input type="date" value={birthday} onChange={(e) => setBirthday(e.target.value)} />
+            <label>Date of birth (for birthday treats from Jekaplay)</label>
+            <input type="date" value={birthday} disabled={dobLocked} onChange={(e) => setBirthday(e.target.value)} />
+            {dobLocked && <div className="mu" style={{ marginTop: 6 }}>Your date of birth can no longer be changed because we have already celebrated you.</div>}
             <button className="btn" style={{ marginTop: 12 }} onClick={saveProfile}>Save</button>
           </div>
           <div className="card">
@@ -186,6 +207,12 @@ export default function CustomerApp({ me, theme, setTheme }) {
               <div className="row"><b>Order #{o.order_no}</b><span className={'badge' + (o.status === 'ready' ? ' go' : '')}>{STATUS[o.status] || o.status}</span></div>
               <div className="mu">{lagosTime(o.placed_at)} · {short(o.branch)} · {o.order_type.replace('_', ' ')}</div>
               <div style={{ margin: '8px 0' }}>{(o.items || []).map((i) => i.quantity + '× ' + i.name).join(', ')}</div>
+              {o.pickup_code && !['completed', 'cancelled'].includes(o.status) && (
+                <div className="card" style={{ textAlign: 'center', margin: '8px 0' }}>
+                  <div className="mu">Show this pick-up code at the counter</div>
+                  <div style={{ fontSize: 32, fontWeight: 800, letterSpacing: 6 }}>{o.pickup_code}</div>
+                </div>
+              )}
               <div className="row total"><span>Total</span><span>{naira(o.total_kobo)}</span></div>
             </div>
           ))}
@@ -225,7 +252,7 @@ export default function CustomerApp({ me, theme, setTheme }) {
       ) : (
         <div>
           <div className="eyebrow">{short(branch?.name || '')} menu</div>
-          <h1 className="h1">{lines.some((l) => l.name.includes('Life Saver')) ? <>Which of these will you <b>add?</b></> : <>What are you <b>having?</b></>}</h1>
+          {lines.some((l) => l.name.includes('Life Saver')) && <h1 className="h1">Which of these will you <b>add?</b></h1>}
           {defaultName && !skipName && (
             <div className="card">
               <b>What should we call you?</b>
@@ -244,24 +271,15 @@ export default function CustomerApp({ me, theme, setTheme }) {
           )}
           {!menu && <div className="center">Loading the menu…</div>}
           {menu && (<>
-            <div className="chips">{categories.map((c) => <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}</div>
-            {menu.filter((m) => m.category === cat).map((m) => (
-              <div className={'card dish' + (m.is_available ? '' : ' off')} key={m.id}>
-                <div>
-                  <h3>{m.name}</h3>
-                  {m.description && <div className="mu">{m.description}</div>}
-                  <div className="price">{naira(m.price_kobo)}</div>
-                  {!m.is_available && <span className="badge">Not available now</span>}
-                </div>
-                <div className="qty">
-                  {(cart[m.id] || 0) > 0 && (<>
-                    <button className="qb" onClick={() => change(m.id, -1)} aria-label={'Remove one ' + m.name}><Minus size={18} /></button>
-                    <span>{cart[m.id]}</span>
-                  </>)}
-                  <button className="qb add" disabled={!m.is_available} onClick={() => change(m.id, 1)} aria-label={'Add ' + m.name}><Plus size={18} /></button>
-                </div>
-              </div>
-            ))}
+            <div className="chips">{[ALL, ...categories].map((c) => <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}</div>
+            {cat === ALL
+              ? categories.map((c) => (
+                <section key={c}>
+                  <h2 className="group">{c}</h2>
+                  {menu.filter((m) => m.category === c).map(dish)}
+                </section>
+              ))
+              : menu.filter((m) => m.category === cat).map(dish)}
           </>)}
         </div>
       )}
@@ -300,7 +318,7 @@ export default function CustomerApp({ me, theme, setTheme }) {
         <div className="scrim" onClick={() => setDel(false)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="row"><h2>Delete your account?</h2><button className="icon" onClick={() => setDel(false)} aria-label="Close"><X size={18} /></button></div>
-            <p>This removes your name, number and birthday. Your past orders stay in Jekaplay’s records, but are no longer linked to you. You cannot undo this.</p>
+            <p>This removes your name, number and date of birth. Your past orders stay in Jekaplay’s records, but are no longer linked to you. You cannot undo this.</p>
             <label>Enter your PIN to confirm</label>
             <input type="password" inputMode="numeric" maxLength={4} value={delPin} onChange={(e) => setDelPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="4-digit PIN" />
             {delError && <div className="err">{delError}</div>}
