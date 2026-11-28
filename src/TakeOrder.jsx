@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Minus, Plus, ShoppingBag, X, Search, UserPlus, Printer } from 'lucide-react';
 import { api, naira } from './api.js';
 
+const ALL = 'All';
 const TYPES = [['eat_in', 'Eat-in'], ['pickup', 'Pick-up'], ['delivery', 'Delivery']];
 
 // Paper roll width in millimetres. Change to 58 if the outlet printer uses 58mm paper.
@@ -84,7 +85,7 @@ export default function TakeOrder({ branch, onToast }) {
   useEffect(() => {
     setMenu(null); setCart({}); setError(''); setZones([]); setZone('');
     api('/api/ops/menu?branch_id=' + branch.id)
-      .then((d) => { setMenu(d.menu); setCat(d.menu[0]?.category || ''); })
+      .then((d) => { setMenu(d.menu); setCat(ALL); })
       .catch((e) => setError(e.message));
   }, [branch.id]);
 
@@ -154,15 +155,7 @@ export default function TakeOrder({ branch, onToast }) {
   if (error) return <div className="err">{error}</div>;
   if (!menu) return <div className="center">Loading the menu…</div>;
 
-  return (
-    <div>
-      <div className="eyebrow">{branch.name}</div>
-      <h1 className="h1">Take an <b>order</b></h1>
-      <p className="sub">Tap + to add dishes. The order is saved against your login.</p>
-      <div className="chips">
-        {categories.map((c) => <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}
-      </div>
-      {menu.filter((m) => m.category === cat).map((m) => (
+  const dish = (m) => (
         <div className={'card dish' + (m.is_available ? '' : ' off')} key={m.id}>
           <div>
             <h3>{m.name}</h3>
@@ -178,7 +171,25 @@ export default function TakeOrder({ branch, onToast }) {
             <button className="qb add" disabled={!m.is_available} onClick={() => change(m.id, 1)} aria-label={'Add ' + m.name}><Plus size={18} /></button>
           </div>
         </div>
-      ))}
+  );
+
+
+  return (
+    <div>
+      <div className="eyebrow">{branch.name}</div>
+      <h1 className="h1">Take an <b>order</b></h1>
+      <p className="sub">Tap + to add dishes. The order is saved against your login.</p>
+      <div className="chips">
+        {[ALL, ...categories].map((c) => <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}
+      </div>
+      {cat === ALL
+        ? categories.map((c) => (
+          <section key={c}>
+            <h2 className="group">{c}</h2>
+            {menu.filter((m) => m.category === c).map(dish)}
+          </section>
+        ))
+        : menu.filter((m) => m.category === cat).map(dish)}
 
       {count > 0 && !open && (
         <div className="cartbar"><button onClick={() => setOpen(true)}><span><ShoppingBag size={18} style={{ verticalAlign: -3 }} /> {count} item{count > 1 ? 's' : ''}</span><span>{naira(subtotal)}</span></button></div>
