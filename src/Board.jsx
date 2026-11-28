@@ -16,9 +16,12 @@ const GROUPS = [
   ['Ready', ['ready', 'out_for_delivery']],
   ['Done (last 2 hours)', ['completed']],
 ];
+const STEP = { preparing: 'Started preparing', ready: 'Marked ready', out_for_delivery: 'Out for delivery', completed: 'Finished', cancelled: 'Cancelled' };
+const clock = (iso) => new Date(iso).toLocaleTimeString('en-NG', { timeZone: 'Africa/Lagos', hour: 'numeric', minute: '2-digit', hour12: true });
 
 export default function Board({ branch, role, onToast }) {
   const [orders, setOrders] = useState(null);
+  const [trace, setTrace] = useState({});
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now());
   const [sound, setSound] = useState(false);
@@ -29,8 +32,12 @@ export default function Board({ branch, role, onToast }) {
 
   async function load() {
     try {
-      const d = await api('/api/ops/orders/board?branch_id=' + branch.id);
+      const [d, t] = await Promise.all([
+        api('/api/ops/orders/board?branch_id=' + branch.id),
+        api('/api/ops/orders/trace?branch_id=' + branch.id).catch(() => ({ trace: {} })),
+      ]);
       setOrders(d.orders);
+      setTrace(t.trace || {});
       setError('');
       setNow(Date.now());
     } catch (e) {
@@ -38,7 +45,7 @@ export default function Board({ branch, role, onToast }) {
     }
   }
   useEffect(() => {
-    setOrders(null); prev.current = null;
+    setOrders(null); setTrace({}); prev.current = null;
     load();
     const t = setInterval(load, 8000);
     return () => clearInterval(t);
@@ -86,6 +93,7 @@ export default function Board({ branch, role, onToast }) {
     const act = o.status === 'ready' && o.order_type === 'delivery' ? { to: 'out_for_delivery', label: 'Out for delivery' } : NEXT[o.status];
     const m = mins(o.placed_at);
     const late = ['received', 'preparing'].includes(o.status) && m >= 10;
+    const steps = trace[o.id] || [];
     return (
       <div className={'card order' + (late ? ' late' : '')}>
         <div className="row">
@@ -103,6 +111,13 @@ export default function Board({ branch, role, onToast }) {
           {o.staff_name ? ' · taken by ' + o.staff_name : ''}
           {o.delivery_address ? <><br /><Truck size={13} style={{ verticalAlign: -2 }} /> {o.delivery_address}</> : null}
         </div>
+        {steps.length > 0 && (
+          <div className="mu" style={{ marginTop: 6, fontSize: 12 }}>
+            {steps.map((s, k) => (
+              <div key={k}>{STEP[s.status] || s.status}: <b style={{ color: 'var(--tx)' }}>{s.by || 'System'}</b> · {clock(s.at)}</div>
+            ))}
+          </div>
+        )}
         <div className="row"><span className="mu">Total</span><b>{naira(o.total_kobo)}</b></div>
         {act && (
           <button className="btn act" disabled={busyId === o.id} onClick={() => move(o, act.to)}>{busyId === o.id ? 'Saving…' : act.label}</button>
