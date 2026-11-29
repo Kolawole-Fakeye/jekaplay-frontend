@@ -1,0 +1,131 @@
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Printer } from 'lucide-react';
+import { api, naira } from './api.js';
+
+// Paper roll width in millimetres (58 or 80). The printable area is a little narrower than the paper.
+export const SLIP_MM = 58;
+const BODY_MM = SLIP_MM <= 58 ? 48 : 72;
+const FS = SLIP_MM <= 58 ? 11 : 12;
+
+// Only the slip prints. Everything else on the page is hidden while printing.
+const CSS = `
+#slip-print{display:none}
+@media print{
+  @page{size:${SLIP_MM}mm auto;margin:0}
+  html,body{background:#fff!important;margin:0!important;padding:0!important}
+  body>*:not(#slip-print){display:none!important}
+  #slip-print{display:block;width:${BODY_MM}mm;margin:0 auto;padding:3mm 0 8mm;color:#000;background:#fff;font:${FS}px/1.35 Arial,Helvetica,sans-serif}
+  #slip-print .c{text-align:center}
+  #slip-print .brand{font-size:${FS + 8}px;font-weight:800;letter-spacing:.5px}
+  #slip-print .big{font-size:${FS + 22}px;font-weight:800;line-height:1.1}
+  #slip-print .code{font-size:${FS + 15}px;font-weight:800;letter-spacing:4px}
+  #slip-print .r{display:flex;justify-content:space-between;gap:6px}
+  #slip-print .r span:first-child{min-width:0;overflow-wrap:anywhere}
+  #slip-print .r span:last-child{white-space:nowrap}
+  #slip-print hr{border:0;border-top:1px dashed #000;margin:5px 0}
+  #slip-print .tot{font-size:${FS + 3}px;font-weight:800}
+  #slip-print .sm{font-size:${FS - 1}px}
+  #slip-print .flag{border:2px solid #000;text-align:center;font-weight:800;padding:2px 0;margin:4px 0;letter-spacing:1px}
+}`;
+
+const TYPE = { eat_in: 'Eat-in', pickup: 'Pick-up', delivery: 'Delivery' };
+const fmt = (iso) => new Date(iso).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+
+function SlipPaper({ s }) {
+  const flag = s.test ? 'TEST SLIP' : s.print_no > 1 ? `REPRINT (copy ${s.print_no})` : null;
+  return createPortal(
+    <div id="slip-print">
+      <style>{CSS}</style>
+      <div className="c brand">JEKAPLAY</div>
+      <div className="c sm">the Streets’ Food HQ</div>
+      <div className="c">{String(s.branch || '').replace('Jekaplay ', '')}</div>
+      {flag && <div className="flag">{flag}</div>}
+      <hr />
+      <div className="c sm">ORDER NUMBER</div>
+      <div className="c big">#{s.order_no}</div>
+      {s.pickup_code && (<>
+        <div className="c sm" style={{ marginTop: 5 }}>PICK-UP CODE</div>
+        <div className="c code">{s.pickup_code}</div>
+      </>)}
+      <hr />
+      <div className="sm">{fmt(s.placed_at)}</div>
+      <div className="sm">{TYPE[s.order_type] || ''}{s.customer ? ' · ' + s.customer : ''}</div>
+      <hr />
+      {s.items.map((l, i) => (
+        <div className="r" key={i}><span>{l.quantity}× {l.name}</span><span>{naira(l.line_total_kobo)}</span></div>
+      ))}
+      <hr />
+      {s.delivery_fee_kobo > 0 && <div className="r"><span>Delivery</span><span>{naira(s.delivery_fee_kobo)}</span></div>}
+      <div className="r tot"><span>TOTAL</span><span>{naira(s.total_kobo)}</span></div>
+      {s.notes && (<><hr /><div className="sm">Note: {s.notes}</div></>)}
+      <hr />
+      <div className="c sm">Hand this slip to the service counter to collect your meal.</div>
+      <div className="c sm" style={{ marginTop: 3 }}>Thank you!</div>
+      {s.print_no > 1 && <div className="c sm" style={{ marginTop: 3 }}>Printed {fmt(s.printed_at)}</div>}
+    </div>,
+    document.body
+  );
+}
+
+// Fetches the order's slip from the server and prints it. Lives outside any list so a screen refresh cannot interrupt a print.
+export function SlipRunner({ orderId, onDone, onToast }) {
+  const [slip, setSlip] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api(`/api/ops/orders/${orderId}/slip`)
+      .then((d) => { if (live) setSlip(d.slip); })
+      .catch((e) => { if (onToast) onToast(e.message); if (onDone) onDone(); });
+    return () => { live = false; };
+  }, [orderId]);
+  useEffect(() => {
+    if (!slip) return undefined;
+    const t = setTimeout(() => {
+      window.print();
+      setTimeout(() => { if (onDone) onDone(); }, 500);
+    }, 200);
+    return () => clearTimeout(t);
+  }, [slip]);
+  return slip ? <SlipPaper s={slip} /> : null;
+}
+
+// A button that prints (or reprints) one order's slip. With auto, it prints as soon as it appears.
+export function SlipButton({ orderId, label = 'Print slip', className = 'btn', style, auto = false, onToast }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => { if (auto) setOn(true); }, [orderId]);
+  return (
+    <>
+      <button className={className} style={style} disabled={on} onClick={() => setOn(true)}>
+        <Printer size={16} style={{ verticalAlign: -3 }} /> {on ? 'Printing…' : label}
+      </button>
+      {on && <SlipRunner orderId={orderId} onToast={onToast} onDone={() => setOn(false)} />}
+    </>
+  );
+}
+
+const TEST = {
+  test: true, order_no: 'TEST', pickup_code: '0000', placed_at: new Date().toISOString(), branch: 'Jekaplay', order_type: 'pickup',
+  customer: 'Printer check', notes: null, delivery_fee_kobo: 0, total_kobo: 150000, print_no: 1, printed_at: new Date().toISOString(),
+  items: [{ name: 'Jollof rice with beef', quantity: 1, line_total_kobo: 100000 }, { name: 'Water (EVA)', quantity: 1, line_total_kobo: 30000 }, { name: 'Pack', quantity: 1, line_total_kobo: 20000 }],
+};
+
+// Prints a sample slip so a new laptop or printer can be checked in a minute.
+export function TestSlipButton() {
+  const [s, setS] = useState(null);
+  useEffect(() => {
+    if (!s) return undefined;
+    const t = setTimeout(() => {
+      window.print();
+      setTimeout(() => setS(null), 500);
+    }, 200);
+    return () => clearTimeout(t);
+  }, [s]);
+  return (
+    <>
+      <button className="link" disabled={!!s} onClick={() => setS({ ...TEST, placed_at: new Date().toISOString(), printed_at: new Date().toISOString() })}>
+        <Printer size={14} style={{ verticalAlign: -2 }} /> Printer test slip
+      </button>
+      {s && <SlipPaper s={s} />}
+    </>
+  );
+}
