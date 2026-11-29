@@ -3,6 +3,7 @@ import { UserPlus, KeyRound, MapPin, Power, X } from 'lucide-react';
 import { api } from './api.js';
 
 const ROLE = { admin: 'Admin', supervisor: 'Supervisor', staff: 'Staff' };
+const short = (n) => String(n || '').replace('Jekaplay ', '');
 
 function makePin() {
   for (;;) {
@@ -14,6 +15,21 @@ function makePin() {
   }
 }
 
+const flip = (list, id) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+
+function OutletBoxes({ branches, value, onChange }) {
+  return (
+    <div>
+      {branches.map((b) => (
+        <label className="check" key={b.id}>
+          <input type="checkbox" checked={value.includes(b.id)} onChange={() => onChange(flip(value, b.id))} />
+          <span>{short(b.name)}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 export default function Team({ me }) {
   const [staff, setStaff] = useState(null);
   const [branches, setBranches] = useState([]);
@@ -21,15 +37,16 @@ export default function Team({ me }) {
   const [sheet, setSheet] = useState(null); // {kind:'add'} | {kind:'move', s} | {kind:'reset', s} | {kind:'off', s}
   const [pin, setPin] = useState(null); // {name, pin}
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ name: '', phone: '', role: 'staff', branch: '', pin: makePin() });
+  const [form, setForm] = useState({ name: '', phone: '', role: 'staff', branch: '', branchIds: [], pin: makePin() });
   const [moveTo, setMoveTo] = useState('');
+  const [moveSet, setMoveSet] = useState([]);
   const roles = me.role === 'owner' ? ['staff', 'supervisor', 'admin'] : ['staff'];
 
   async function load() {
     try {
       const [s, b] = await Promise.all([api('/api/admin/staff'), api('/api/admin/branches')]);
       setStaff(s.staff); setBranches(b.branches);
-      setForm((f) => ({ ...f, branch: f.branch || b.branches[0]?.id || '' }));
+      setForm((f) => ({ ...f, branch: f.branch || b.branches[0]?.id || '', branchIds: f.branchIds.length ? f.branchIds : b.branches[0] ? [b.branches[0].id] : [] }));
     } catch (e) { setError(e.message); }
   }
   useEffect(() => { load(); }, []);
@@ -39,14 +56,17 @@ export default function Team({ me }) {
     try { await fn(); await load(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
 
+  const formAdmin = form.role === 'admin';
   const add = () => run(async () => {
-    const d = await api('/api/admin/staff', { method: 'POST', body: { full_name: form.name, phone: form.phone, role: form.role, branch_id: form.branch, temp_pin: form.pin } });
+    const where = formAdmin ? { branch_ids: form.branchIds } : { branch_id: form.branch };
+    const d = await api('/api/admin/staff', { method: 'POST', body: { full_name: form.name, phone: form.phone, role: form.role, temp_pin: form.pin, ...where } });
     setPin({ name: d.staff.full_name, pin: form.pin, phone: d.staff.phone });
     setSheet(null);
-    setForm({ name: '', phone: '', role: 'staff', branch: form.branch, pin: makePin() });
+    setForm({ name: '', phone: '', role: 'staff', branch: form.branch, branchIds: form.branchIds, pin: makePin() });
   });
   const move = () => run(async () => {
-    await api(`/api/admin/staff/${sheet.s.id}/assign`, { method: 'POST', body: { branch_id: moveTo } });
+    const where = sheet.s.role === 'admin' ? { branch_ids: moveSet } : { branch_id: moveTo };
+    await api(`/api/admin/staff/${sheet.s.id}/assign`, { method: 'POST', body: where });
     setSheet(null);
   });
   const reset = () => run(async () => {
@@ -60,11 +80,18 @@ export default function Team({ me }) {
     setSheet(null);
   });
 
+  function openMove(s) {
+    setError('');
+    setMoveTo(s.branch_id || branches[0]?.id || '');
+    setMoveSet((s.branches || []).map((b) => b.id));
+    setSheet({ kind: 'move', s });
+  }
+
   return (
     <div>
       <div className="eyebrow">Your team</div>
       <h1 className="h1">Staff &amp; <b>outlets</b></h1>
-      <p className="sub">Add people, place them at an outlet, and move them when needed. Everything they do stays on their record.</p>
+      <p className="sub">Add people, place them at an outlet, and move them when needed. Admins can be given more than one outlet. Everything they do stays on their record.</p>
       <button className="btn" onClick={() => { setError(''); setSheet({ kind: 'add' }); }}><UserPlus size={18} /> Add a staff member</button>
       {error && !sheet && <div className="err">{error}</div>}
       {!staff && !error && <div className="center">Loading…</div>}
@@ -80,9 +107,9 @@ export default function Team({ me }) {
             </span>
           </div>
           <div className="mu">{s.phone}</div>
-          <div className="mu"><MapPin size={13} style={{ verticalAlign: -2 }} /> {s.branch_name ? s.branch_name.replace('Jekaplay ', '') : 'Not placed at an outlet'}</div>
+          <div className="mu"><MapPin size={13} style={{ verticalAlign: -2 }} /> {s.branches && s.branches.length ? s.branches.map((b) => short(b.name)).join(', ') : 'Not placed at an outlet'}</div>
           <div className="actions">
-            {s.is_active && <button className="pill" onClick={() => { setError(''); setMoveTo(s.branch_id || branches[0]?.id || ''); setSheet({ kind: 'move', s }); }}>{s.branch_id ? 'Move' : 'Place'}</button>}
+            {s.is_active && <button className="pill" onClick={() => openMove(s)}>{s.role === 'admin' ? 'Outlets' : s.branch_id ? 'Move' : 'Place'}</button>}
             {s.is_active && <button className="pill" onClick={() => { setError(''); setSheet({ kind: 'reset', s }); }}><KeyRound size={13} style={{ verticalAlign: -2 }} /> Reset PIN</button>}
             <button className="pill" onClick={() => { setError(''); setSheet({ kind: 'off', s }); }}><Power size={13} style={{ verticalAlign: -2 }} /> {s.is_active ? 'Deactivate' : 'Reactivate'}</button>
           </div>
@@ -92,7 +119,7 @@ export default function Team({ me }) {
       {sheet && (
         <div className="scrim" onClick={() => setSheet(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="row"><h2>{{ add: 'Add staff', move: 'Place at an outlet', reset: 'Reset PIN?', off: sheet.s?.is_active ? 'Deactivate?' : 'Reactivate?' }[sheet.kind]}</h2><button className="icon" onClick={() => setSheet(null)}><X size={18} /></button></div>
+            <div className="row"><h2>{{ add: 'Add staff', move: sheet.s?.role === 'admin' ? 'Outlets for this admin' : 'Place at an outlet', reset: 'Reset PIN?', off: sheet.s?.is_active ? 'Deactivate?' : 'Reactivate?' }[sheet.kind]}</h2><button className="icon" onClick={() => setSheet(null)}><X size={18} /></button></div>
             {sheet.kind === 'add' && (<>
               <label>Full name</label>
               <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Amaka Okafor" />
@@ -100,18 +127,25 @@ export default function Team({ me }) {
               <input inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="0801 234 5678" />
               <label>Role</label>
               <div className="seg">{roles.map((r) => <button key={r} className={form.role === r ? 'on' : ''} onClick={() => setForm({ ...form, role: r })}>{ROLE[r]}</button>)}</div>
-              <label>Outlet</label>
-              <select value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name.replace('Jekaplay ', '')}</option>)}</select>
+              <label>{formAdmin ? 'Outlets (tick every outlet this admin runs)' : 'Outlet'}</label>
+              {formAdmin
+                ? <OutletBoxes branches={branches} value={form.branchIds} onChange={(v) => setForm({ ...form, branchIds: v })} />
+                : <select value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })}>{branches.map((b) => <option key={b.id} value={b.id}>{short(b.name)}</option>)}</select>}
               <label>Temporary PIN (they choose their own at first login)</label>
               <div className="row"><span className="bigpin small">{form.pin}</span><button className="pill" onClick={() => setForm({ ...form, pin: makePin() })}>New code</button></div>
               {error && <div className="err">{error}</div>}
-              <button className="btn" disabled={busy || !form.name.trim() || !form.phone.trim()} onClick={add}>{busy ? 'Saving…' : 'Create account'}</button>
+              <button className="btn" disabled={busy || !form.name.trim() || !form.phone.trim() || (formAdmin && form.branchIds.length === 0)} onClick={add}>{busy ? 'Saving…' : 'Create account'}</button>
             </>)}
             {sheet.kind === 'move' && (<>
-              <p><b>{sheet.s.full_name}</b> will work at the outlet you choose. Their past records stay as they are.</p>
-              <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name.replace('Jekaplay ', '')}</option>)}</select>
+              {sheet.s.role === 'admin' ? (<>
+                <p><b>{sheet.s.full_name}</b> will see and manage only the outlets you tick. Their past records stay as they are.</p>
+                <OutletBoxes branches={branches} value={moveSet} onChange={setMoveSet} />
+              </>) : (<>
+                <p><b>{sheet.s.full_name}</b> will work at the outlet you choose. Their past records stay as they are.</p>
+                <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>{branches.map((b) => <option key={b.id} value={b.id}>{short(b.name)}</option>)}</select>
+              </>)}
               {error && <div className="err">{error}</div>}
-              <button className="btn" disabled={busy} onClick={move}>{busy ? 'Saving…' : 'Confirm'}</button>
+              <button className="btn" disabled={busy || (sheet.s.role === 'admin' && moveSet.length === 0)} onClick={move}>{busy ? 'Saving…' : 'Confirm'}</button>
             </>)}
             {sheet.kind === 'reset' && (<>
               <p>This gives <b>{sheet.s.full_name}</b> a new temporary PIN and signs them out. They choose their own at next login.</p>
