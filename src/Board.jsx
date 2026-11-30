@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, Store, Truck } from 'lucide-react';
 import { api, naira } from './api.js';
+import { SlipRunner } from './SlipPrint.jsx';
 
 const TYPE = { eat_in: 'Eat-in', pickup: 'Pick-up', delivery: 'Delivery' };
 const NEXT = {
@@ -26,9 +27,10 @@ export default function Board({ branch, role, onToast }) {
   const [now, setNow] = useState(Date.now());
   const [sound, setSound] = useState(false);
   const [busyId, setBusyId] = useState('');
+  const [printId, setPrintId] = useState('');
   const prev = useRef(null);
   const audio = useRef(null);
-  const canCancel = ['owner', 'admin', 'supervisor'].includes(role);
+  const canCancel = role === 'owner'; // only the overall admin can cancel an order
 
   async function load() {
     try {
@@ -122,6 +124,7 @@ export default function Board({ branch, role, onToast }) {
         {act && (
           <button className="btn act" disabled={busyId === o.id} onClick={() => move(o, act.to)}>{busyId === o.id ? 'Saving…' : act.label}</button>
         )}
+        <button className="link" onClick={() => setPrintId(o.id)}>Reprint slip</button>
         {canCancel && o.status !== 'completed' && (
           <button className="link danger" disabled={busyId === o.id} onClick={() => window.confirm('Cancel order #' + o.order_no + '? Stock is put back.') && move(o, 'cancelled')}>Cancel order</button>
         )}
@@ -138,6 +141,7 @@ export default function Board({ branch, role, onToast }) {
         </div>
         <button className="icon" onClick={toggleSound} aria-label="Sound for new orders">{sound ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
       </div>
+      {printId && <SlipRunner orderId={printId} onToast={onToast} onDone={() => setPrintId('')} />}
       {error && <div className="err">{error}</div>}
       {!orders && !error && <div className="center">Loading orders…</div>}
       {orders && GROUPS.map(([title, sts]) => {
