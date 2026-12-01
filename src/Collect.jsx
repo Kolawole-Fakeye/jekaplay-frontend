@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, naira } from './api.js';
+import { SlipButton, TestSlipButton } from './SlipPrint.jsx';
 
 const STATUS = {
   pending_payment: 'Payment not confirmed',
@@ -13,7 +14,8 @@ const STATUS = {
 const TYPE = { eat_in: 'Eat-in', pickup: 'Pick-up', delivery: 'Delivery' };
 const when = (t) => new Date(t).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true });
 
-export default function Collect({ branch, onToast }) {
+export default function Collect({ branch, role, onToast }) {
+  const canReprint = ['owner', 'admin', 'supervisor'].includes(role);
   const [code, setCode] = useState('');
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
@@ -80,6 +82,7 @@ export default function Collect({ branch, onToast }) {
           {!used && !order.can_collect && order.status !== 'cancelled' && (
             <div className="mu" style={{ marginTop: 8 }}>This order is not ready yet. Ask the customer to wait, then check again.</div>
           )}
+          {canReprint && <SlipButton orderId={order.id} label="Reprint slip" className="link" onToast={onToast} />}
           {order.can_collect && (
             <button className="btn" style={{ marginTop: 12 }} disabled={busy} onClick={handOver}>{busy ? 'Saving…' : 'Hand over meal'}</button>
           )}
@@ -88,6 +91,7 @@ export default function Collect({ branch, onToast }) {
           )}
         </div>
       )}
+      <div style={{ marginTop: 24, textAlign: 'center' }}><TestSlipButton /></div>
     </div>
   );
 }
