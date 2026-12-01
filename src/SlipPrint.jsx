@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer } from 'lucide-react';
 import { api, naira } from './api.js';
+import { slipToRawBtLink } from './slipEscpos.js';
 
 // Paper roll width in millimetres (58 or 80). The printable area is a little narrower than the paper.
 export const SLIP_MM = 58;
@@ -31,6 +32,26 @@ const CSS = `
 
 const TYPE = { eat_in: 'Eat-in', pickup: 'Pick-up', delivery: 'Delivery' };
 const fmt = (iso) => new Date(iso).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+
+// How this device prints: "browser" opens the normal print window (laptops); "rawbt" sends the slip straight
+// to the RawBT app on an Android phone, with no print window. Android phones default to RawBT.
+const MODE_KEY = 'jekaplay_printmode';
+export function getPrintMode() {
+  try {
+    const m = localStorage.getItem(MODE_KEY);
+    if (m === 'browser' || m === 'rawbt') return m;
+  } catch { /* ignore */ }
+  return /Android/i.test(navigator.userAgent) ? 'rawbt' : 'browser';
+}
+function setPrintMode(m) { try { localStorage.setItem(MODE_KEY, m); } catch { /* ignore */ } }
+
+function emit(slip) {
+  if (getPrintMode() === 'rawbt') {
+    window.location.href = slipToRawBtLink(slip, { naira, fmt });
+    return;
+  }
+  window.print();
+}
 
 function SlipPaper({ s }) {
   const flag = s.test ? 'TEST SLIP' : s.print_no > 1 ? `REPRINT (copy ${s.print_no})` : null;
@@ -81,8 +102,8 @@ export function SlipRunner({ orderId, onDone, onToast }) {
   useEffect(() => {
     if (!slip) return undefined;
     const t = setTimeout(() => {
-      window.print();
-      setTimeout(() => { if (onDone) onDone(); }, 500);
+      emit(slip);
+      setTimeout(() => { if (onDone) onDone(); }, 1200);
     }, 200);
     return () => clearTimeout(t);
   }, [slip]);
@@ -109,19 +130,26 @@ const TEST = {
   items: [{ name: 'Jollof rice with beef', quantity: 1, line_total_kobo: 100000 }, { name: 'Water (EVA)', quantity: 1, line_total_kobo: 30000 }, { name: 'Pack', quantity: 1, line_total_kobo: 20000 }],
 };
 
-// Prints a sample slip so a new laptop or printer can be checked in a minute.
+// Print-method choice and a sample slip, so a new laptop, phone or printer can be checked in a minute.
 export function TestSlipButton() {
   const [s, setS] = useState(null);
+  const [mode, setMode] = useState(getPrintMode());
   useEffect(() => {
     if (!s) return undefined;
     const t = setTimeout(() => {
-      window.print();
-      setTimeout(() => setS(null), 500);
+      emit(s);
+      setTimeout(() => setS(null), 1200);
     }, 200);
     return () => clearTimeout(t);
   }, [s]);
+  const pick = (m) => { setPrintMode(m); setMode(m); };
   return (
     <>
+      <div className="mu small" style={{ marginBottom: 6 }}>Print method on this device</div>
+      <div className="seg" style={{ maxWidth: 360, margin: '0 auto 10px' }}>
+        <button className={mode === 'browser' ? 'on' : ''} onClick={() => pick('browser')}>Laptop (print window)</button>
+        <button className={mode === 'rawbt' ? 'on' : ''} onClick={() => pick('rawbt')}>Phone (RawBT app)</button>
+      </div>
       <button className="link" disabled={!!s} onClick={() => setS({ ...TEST, placed_at: new Date().toISOString(), printed_at: new Date().toISOString() })}>
         <Printer size={14} style={{ verticalAlign: -2 }} /> Printer test slip
       </button>
