@@ -120,7 +120,7 @@ function Main() {
       ) : tab === 'order' ? (
         <TakeOrder branch={branch} onToast={setToast} />
       ) : tab === 'collect' ? (
-        <Collect branch={branch} onToast={setToast} />
+        <Collect branch={branch} role={me.role} onToast={setToast} />
       ) : tab === 'stock' ? (
         <Stock branch={branch} role={me.role} onToast={setToast} />
       ) : tab === 'reports' ? (
