@@ -53,6 +53,7 @@ export function slipToBytes(s, { naira, fmt }) {
   const bold = (on) => raw(0x1b, 0x45, on ? 1 : 0);
   const size = (n) => raw(0x1d, 0x21, n);
   const rule = () => line('-'.repeat(COLS));
+  const BIG = 16; // characters per line at double size
 
   raw(0x1b, 0x40); // reset the printer
   align(1);
@@ -60,7 +61,7 @@ export function slipToBytes(s, { naira, fmt }) {
   line("the Streets' Food HQ");
   line(String(s.branch || '').replace('Jekaplay ', ''));
   if (s.test) { bold(1); line('*** TEST SLIP ***'); bold(0); }
-  else if (s.print_no > 1) { bold(1); line(`*** REPRINT (copy ${s.print_no}) ***`); bold(0); }
+  else if (s.print_no > 1) { bold(1); size(0x01); line('** REPRINT **'); size(0); line(`copy ${s.print_no}`); bold(0); }
   rule();
   line('ORDER NUMBER');
   bold(1); size(0x11); line('#' + s.order_no); size(0); bold(0);
@@ -73,11 +74,22 @@ export function slipToBytes(s, { naira, fmt }) {
   line(fmt(s.placed_at));
   wrap((TYPE[s.order_type] || '') + (s.customer ? ' - ' + s.customer : '')).forEach(line);
   rule();
-  for (const i of s.items) lr(`${i.quantity}x ${i.name}`, naira(i.line_total_kobo)).forEach(line);
+  // The food and its price, in the biggest bold capitals that still fit: double width, triple height.
+  for (const i of s.items) {
+    bold(1); size(0x12);
+    wrap(`${i.quantity}x ${i.name}`.toUpperCase(), BIG).forEach(line);
+    const price = ascii(naira(i.line_total_kobo));
+    line(' '.repeat(Math.max(0, BIG - price.length)) + price);
+    size(0); bold(0);
+    line();
+  }
   rule();
   if (s.delivery_fee_kobo > 0) lr('Delivery', naira(s.delivery_fee_kobo)).forEach(line);
-  bold(1); lr('TOTAL', naira(s.total_kobo)).forEach(line); bold(0);
-  if (s.notes) { rule(); wrap('Note: ' + s.notes).forEach(line); }
+  bold(1); size(0x11); lr('TOTAL', naira(s.total_kobo), BIG).forEach(line); size(0); bold(0);
+  if (s.notes) {
+    rule();
+    bold(1); size(0x11); wrap('NOTE: ' + s.notes.toUpperCase(), BIG).forEach(line); size(0); bold(0);
+  }
   rule();
   align(1);
   wrap('Hand this slip to the service counter to collect your meal.').forEach(line);
