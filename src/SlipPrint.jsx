@@ -19,14 +19,16 @@ const CSS = `
   #slip-print{display:block;width:${BODY_MM}mm;margin:0 auto;padding:3mm 0 8mm;color:#000;background:#fff;font:${FS}px/1.35 Arial,Helvetica,sans-serif}
   #slip-print .c{text-align:center}
   #slip-print .brand{font-size:${FS + 8}px;font-weight:800;letter-spacing:.5px}
-  #slip-print .big{font-size:${FS + 22}px;font-weight:800;line-height:1.1}
-  #slip-print .code{font-size:${FS + 15}px;font-weight:800;letter-spacing:4px}
+  #slip-print .big{font-size:${FS + 30}px;font-weight:800;line-height:1.1}
+  #slip-print .code{font-size:${FS + 28}px;font-weight:800;letter-spacing:4px}
   #slip-print .r{display:flex;justify-content:space-between;gap:6px}
   #slip-print .r span:first-child{min-width:0;overflow-wrap:anywhere}
   #slip-print .r span:last-child{white-space:nowrap}
   #slip-print hr{border:0;border-top:1px dashed #000;margin:5px 0}
-  #slip-print .tot{font-size:${FS + 3}px;font-weight:800}
+  #slip-print .tot{font-size:${FS + 9}px;font-weight:800}
   #slip-print .sm{font-size:${FS - 1}px}
+  #slip-print .it{font-size:${FS + 9}px;font-weight:800;text-transform:uppercase;line-height:1.15;overflow-wrap:anywhere}
+  #slip-print .pr{text-align:right;font-size:${FS}px}
   #slip-print .flag{border:2px solid #000;text-align:center;font-weight:800;padding:2px 0;margin:4px 0;letter-spacing:1px}
 }`;
 
@@ -74,12 +76,15 @@ function SlipPaper({ s }) {
       <div className="sm">{TYPE[s.order_type] || ''}{s.customer ? ' · ' + s.customer : ''}</div>
       <hr />
       {s.items.map((l, i) => (
-        <div className="r" key={i}><span>{l.quantity}× {l.name}</span><span>{naira(l.line_total_kobo)}</span></div>
+        <div key={i} style={{ marginBottom: 4 }}>
+          <div className="it">{l.quantity}× {l.name}</div>
+          <div className="pr">{naira(l.line_total_kobo)}</div>
+        </div>
       ))}
       <hr />
       {s.delivery_fee_kobo > 0 && <div className="r"><span>Delivery</span><span>{naira(s.delivery_fee_kobo)}</span></div>}
       <div className="r tot"><span>TOTAL</span><span>{naira(s.total_kobo)}</span></div>
-      {s.notes && (<><hr /><div className="sm">Note: {s.notes}</div></>)}
+      {s.notes && (<><hr /><div className="it">Note: {s.notes}</div></>)}
       <hr />
       <div className="c sm">Hand this slip to the service counter to collect your meal.</div>
       <div className="c sm" style={{ marginTop: 3 }}>Thank you!</div>
@@ -111,15 +116,16 @@ export function SlipRunner({ orderId, onDone, onToast }) {
 }
 
 // A button that prints (or reprints) one order's slip. With auto, it prints as soon as it appears.
-export function SlipButton({ orderId, label = 'Print slip', className = 'btn', style, auto = false, onToast }) {
+export function SlipButton({ orderId, label = 'Print slip', className = 'btn', style, auto = false, once = false, onToast }) {
   const [on, setOn] = useState(false);
+  const [printed, setPrinted] = useState(false);
   useEffect(() => { if (auto) setOn(true); }, [orderId]);
   return (
     <>
-      <button className={className} style={style} disabled={on} onClick={() => setOn(true)}>
-        <Printer size={16} style={{ verticalAlign: -3 }} /> {on ? 'Printing…' : label}
+      <button className={className} style={style} disabled={on || printed} onClick={() => setOn(true)}>
+        <Printer size={16} style={{ verticalAlign: -3 }} /> {on ? 'Printing…' : printed ? 'Slip printed' : label}
       </button>
-      {on && <SlipRunner orderId={orderId} onToast={onToast} onDone={() => setOn(false)} />}
+      {on && <SlipRunner orderId={orderId} onToast={onToast} onDone={() => { setOn(false); if (once) setPrinted(true); }} />}
     </>
   );
 }
