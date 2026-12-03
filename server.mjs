@@ -31,6 +31,26 @@ function persistDB() {
   fs.writeFileSync(DB_PATH, Buffer.from(db.export()));
 }
 
+app.post('/api/auth/login', (req, res) => {
+  const { phone, pin } = req.body || {};
+  console.log('Login attempt:', { phone, pin: pin ? '****' : '' });
+
+  if (!phone || !pin) {
+    return res.status(400).json({ error: 'Phone and PIN are required.' });
+  }
+
+  return res.json({
+    accessToken: 'offline-local-token',
+    refreshToken: 'offline-local-refresh',
+    user: {
+      id: 1,
+      name: 'Counter Staff',
+      phone: String(phone),
+      role: 'staff',
+    },
+  });
+});
+
 app.post('/api/orders', async (req, res) => {
   try {
     const { orderCode, items, total } = req.body;
