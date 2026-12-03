@@ -2,7 +2,9 @@ import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import initSqlJs from 'sql.js';
-import { print } from 'pdf-to-printer';
+import pkg from 'pdf-to-printer';
+
+const { print } = pkg;
 
 const app = express();
 app.use(express.json());
