@@ -1,4 +1,4 @@
-const BASE = (import.meta.env.VITE_API_URL || 'https://jekaplay-backend.onrender.com').replace(/\/$/, '');
+const BASE = 'http://localhost:3000';
 const KEY = 'jekaplay_session';
 
 export class ApiError extends Error {
