@@ -1,7 +1,16 @@
 // Builds a plain-text ESC/POS receipt for 58mm thermal printers (32 characters per line)
 // and wraps it in the link that the RawBT Android app understands.
 
+import { LOGO_RASTER_B64, LOGO_WIDTH_BYTES, LOGO_HEIGHT } from './slipLogo.js';
+
 const COLS = 32;
+
+// Text sizes for the slip. 0x00 = normal, 0x01 = double height, 0x11 = double width and height.
+// Everything is normal size and bold, to match the printer's own test page. Change a number here to tune the slip.
+const SIZE_ID = 0x01;     // order number and pick-up code
+const SIZE_FOOD = 0x00;   // food lines and their prices
+const SIZE_TOTAL = 0x00;  // total
+const SIZE_NOTE = 0x00;   // kitchen note
 
 // Thermal printers handle plain ASCII best, so swap anything else for a simple equivalent.
 const ascii = (t) =>
@@ -53,42 +62,37 @@ export function slipToBytes(s, { naira, fmt }) {
   const bold = (on) => raw(0x1b, 0x45, on ? 1 : 0);
   const size = (n) => raw(0x1d, 0x21, n);
   const rule = () => line('-'.repeat(COLS));
-  const BIG = 16; // characters per line at double size
 
   raw(0x1b, 0x40); // reset the printer
   align(1);
-  bold(1); size(0x11); line('JEKAPLAY'); size(0); bold(0);
-  line("the Streets' Food HQ");
+  // The approved logo, as a bit image (GS v 0).
+  raw(0x1d, 0x76, 0x30, 0x00, LOGO_WIDTH_BYTES & 255, LOGO_WIDTH_BYTES >> 8, LOGO_HEIGHT & 255, LOGO_HEIGHT >> 8);
+  for (const x of Buffer.from(LOGO_RASTER_B64, 'base64')) b.push(x);
   line(String(s.branch || '').replace('Jekaplay ', ''));
   if (s.test) { bold(1); line('*** TEST SLIP ***'); bold(0); }
-  else if (s.print_no > 1) { bold(1); size(0x01); line('** REPRINT **'); size(0); line(`copy ${s.print_no}`); bold(0); }
+  else if (s.print_no > 1) { bold(1); line(`** REPRINT (copy ${s.print_no}) **`); bold(0); }
   rule();
   line('ORDER NUMBER');
-  bold(1); size(0x11); line('#' + s.order_no); size(0); bold(0);
+  bold(1); size(SIZE_ID); line('#' + s.order_no); size(0); bold(0);
   if (s.pickup_code) {
     line('PICK-UP CODE');
-    bold(1); size(0x11); line(String(s.pickup_code)); size(0); bold(0);
+    bold(1); size(SIZE_ID); line(String(s.pickup_code)); size(0); bold(0);
   }
   rule();
   align(0);
   line(fmt(s.placed_at));
   wrap((TYPE[s.order_type] || '') + (s.customer ? ' - ' + s.customer : '')).forEach(line);
   rule();
-  // The food and its price, in the biggest bold capitals that still fit: double width, triple height.
-  for (const i of s.items) {
-    bold(1); size(0x12);
-    wrap(`${i.quantity}x ${i.name}`.toUpperCase(), BIG).forEach(line);
-    const price = ascii(naira(i.line_total_kobo));
-    line(' '.repeat(Math.max(0, BIG - price.length)) + price);
-    size(0); bold(0);
-    line();
-  }
+  // The food and its price: bold capitals, price on the right of the same line.
+  bold(1); size(SIZE_FOOD);
+  for (const i of s.items) lr(`${i.quantity}x ${i.name}`.toUpperCase(), naira(i.line_total_kobo)).forEach(line);
+  size(0); bold(0);
   rule();
   if (s.delivery_fee_kobo > 0) lr('Delivery', naira(s.delivery_fee_kobo)).forEach(line);
-  bold(1); size(0x11); lr('TOTAL', naira(s.total_kobo), BIG).forEach(line); size(0); bold(0);
+  bold(1); size(SIZE_TOTAL); lr('TOTAL', naira(s.total_kobo)).forEach(line); size(0); bold(0);
   if (s.notes) {
     rule();
-    bold(1); size(0x11); wrap('NOTE: ' + s.notes.toUpperCase(), BIG).forEach(line); size(0); bold(0);
+    bold(1); size(SIZE_NOTE); wrap('NOTE: ' + s.notes.toUpperCase()).forEach(line); size(0); bold(0);
   }
   rule();
   align(1);
