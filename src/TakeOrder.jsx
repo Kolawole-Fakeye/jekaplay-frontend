@@ -7,6 +7,11 @@ import { newRef, nextLocalNo, saveMenu, loadMenu, cacheSet, cacheGet, enqueue, g
 const ALL = 'All';
 const TYPES = [['eat_in', 'Eat-in'], ['pickup', 'Pick-up'], ['delivery', 'Delivery']];
 
+// When the server did not answer in time, the next orders skip the wait and print at once from this laptop.
+// They upload in the background, and the server is tried again after this many minutes.
+let serverFailedAt = 0;
+const LOCAL_FIRST_MS = 5 * 60 * 1000;
+
 // A 4-digit pick-up code made on this laptop. The same code is printed on the slip and sent with the order,
 // so the slip still works at Collect after an order taken offline has been uploaded.
 function makeCode(branchId) {
@@ -41,8 +46,10 @@ export default function TakeOrder({ branch, onToast }) {
   const [autoPrint, setAutoPrint] = useState(() => { try { return localStorage.getItem('jekaplay_autoprint') === '1'; } catch { return false; } });
 
   useEffect(() => {
-    setMenu(null); setCart({}); setError(''); setZones([]); setZone(''); setSavedMenu(false);
-    api('/api/ops/menu?branch_id=' + branch.id, { timeoutMs: 15000 })
+    // Show the menu saved on this laptop straight away, then refresh it from the server if the network answers.
+    const kept0 = loadMenu(branch.id);
+    setMenu(kept0 || null); setCat(kept0 ? ALL : ''); setCart({}); setError(''); setZones([]); setZone(''); setSavedMenu(false);
+    api('/api/ops/menu?branch_id=' + branch.id, { timeoutMs: 8000 })
       .then((d) => {
         saveMenu(branch.id, d.menu);
         setMenu(d.menu); setCat(ALL);
@@ -50,7 +57,7 @@ export default function TakeOrder({ branch, onToast }) {
         api('/api/ops/delivery-zones?branch_id=' + branch.id, { timeoutMs: 15000 }).then((z) => cacheSet('zones_' + branch.id, z.zones)).catch(() => {});
       })
       .catch((e) => {
-        // No connection: use the menu this laptop saved the last time it was online.
+        // No connection: keep using the menu this laptop saved the last time it was online.
         const kept = e.status === 0 ? loadMenu(branch.id) : null;
         if (kept) { setMenu(kept); setCat(ALL); setSavedMenu(true); }
         else setError(e.status === 0 ? 'No connection, and this laptop has no saved menu yet. Connect to the internet once so it can save the menu.' : e.message);
@@ -78,7 +85,7 @@ export default function TakeOrder({ branch, onToast }) {
 
   const categories = useMemo(() => [...new Set((menu || []).map((m) => m.category))], [menu]);
   const byId = useMemo(() => Object.fromEntries((menu || []).map((m) => [m.id, m])), [menu]);
-  const lines = Object.entries(cart).filter(([, n]) => n > 0).map(([id, n]) => ({ ...byId[id], n }));
+  const lines = Object.entries(cart).filter(([id, n]) => n > 0 && byId[id]).map(([id, n]) => ({ ...byId[id], n }));
   const count = lines.reduce((a, l) => a + l.n, 0);
   const subtotal = lines.reduce((a, l) => a + l.price_kobo * l.n, 0);
   const zoneObj = zones.find((z) => z.id === zone);
@@ -128,13 +135,20 @@ export default function TakeOrder({ branch, onToast }) {
       items: lines.map((l) => ({ menu_item_id: l.id, quantity: l.n })),
       client_ref: ref, placed_at: placedAt, pickup_code: makeCode(branch.id),
     };
+    // The network has just failed: print from this laptop at once, with no waiting.
+    if (Date.now() - serverFailedAt < LOCAL_FIRST_MS) {
+      saveOffline(body, ref, placedAt);
+      setBusy(false);
+      return;
+    }
     try {
-      const d = await api('/api/ops/orders', { method: 'POST', body, timeoutMs: 10000 });
+      const d = await api('/api/ops/orders', { method: 'POST', body, timeoutMs: 3000 });
+      serverFailedAt = 0;
       setSlip({ id: d.order.id, no: d.order.order_no, total: subtotal + fee });
       onToast('Order #' + d.order.order_no + ' recorded');
       clearOrder();
     } catch (e) {
-      if (e?.status === 0) saveOffline(body, ref, placedAt);
+      if (e?.status === 0) { serverFailedAt = Date.now(); saveOffline(body, ref, placedAt); }
       else setSheetError(e.message);
     } finally { setBusy(false); }
   }
