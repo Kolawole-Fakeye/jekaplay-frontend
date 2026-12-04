@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ShoppingBag, ReceiptText, LogOut, Sun, Moon, ClipboardList, Users, UserCog, Package, BarChart3, MoreHorizontal, Utensils, PackageCheck } from 'lucide-react';
-import { api, getSession, onSession, logout } from './api.js';
+import { ShoppingBag, ReceiptText, LogOut, Sun, Moon, ClipboardList, Users, UserCog, Package, BarChart3, MoreHorizontal, Utensils, PackageCheck, WifiOff, CloudUpload, X } from 'lucide-react';
+import { api, getSession, onSession, logout, naira, lagosTime } from './api.js';
+import { cacheGet, cacheSet, getQueue, onQueue, syncQueue, dismiss } from './offline.js';
 import { Auth, SetPin } from './Login.jsx';
 import { LegalPage } from './Legal.jsx';
 import CustomerApp from './CustomerApp.jsx';
@@ -28,8 +29,19 @@ function Main() {
   const [tab, setTab] = useState('board');
   const [toast, setToast] = useState('');
   const [newCount, setNewCount] = useState(0);
+  const [online, setOnline] = useState(() => navigator.onLine !== false);
+  const [queue, setQueue] = useState(getQueue());
+  const [showQueue, setShowQueue] = useState(false);
 
   useEffect(() => onSession(setSession), []);
+  useEffect(() => onQueue(setQueue), []);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem('jekaplay_theme', theme); } catch { /* ignore */ }
@@ -37,16 +49,45 @@ function Main() {
 
   useEffect(() => {
     if (!session) { setMe(null); return; }
-    api('/api/auth/me').then((d) => setMe(d.user)).catch(() => {});
+    api('/api/auth/me', { timeoutMs: 15000 })
+      .then((d) => { cacheSet('me', d.user); setMe(d.user); })
+      .catch((e) => {
+        // No connection: open with the details this laptop saved for the same login, instead of waiting forever.
+        if (e.status !== 0) return;
+        const kept = cacheGet('me');
+        if (kept && kept.id === session.user?.id) setMe(kept);
+      });
   }, [session?.refreshToken]);
 
   useEffect(() => {
     if (!me || me.role === 'customer' || me.must_change_pin) return;
-    api('/api/ops/branches').then((d) => {
-      setBranches(d.branches);
-      setBranchId((b) => (d.branches.some((x) => x.id === b) ? b : d.branches[0]?.id || ''));
-    }).catch(() => {});
+    const apply = (list) => {
+      setBranches(list);
+      setBranchId((b) => (list.some((x) => x.id === b) ? b : list[0]?.id || ''));
+    };
+    api('/api/ops/branches', { timeoutMs: 15000 })
+      .then((d) => { cacheSet('branches_' + me.id, d.branches); apply(d.branches); })
+      .catch((e) => {
+        if (e.status !== 0) return;
+        const kept = cacheGet('branches_' + me.id);
+        if (kept) apply(kept);
+      });
   }, [me?.id, me?.must_change_pin]);
+
+  // Orders taken with no network go up as soon as the connection is back, and every 30 seconds until they have.
+  useEffect(() => {
+    if (!me || me.role === 'customer' || me.must_change_pin) return undefined;
+    let alive = true;
+    const go = async () => {
+      if (!getQueue().some((i) => !i.rejected && i.userId === me.id)) return;
+      const r = await syncQueue(api, me.id);
+      if (alive && r.uploaded > 0) setToast(r.uploaded + ' offline order' + (r.uploaded > 1 ? 's' : '') + ' uploaded');
+    };
+    go();
+    const t = setInterval(go, 30000);
+    window.addEventListener('online', go);
+    return () => { alive = false; clearInterval(t); window.removeEventListener('online', go); };
+  }, [me?.id, me?.role, me?.must_change_pin]);
 
   useEffect(() => {
     if (!toast) return;
@@ -70,6 +111,14 @@ function Main() {
   if (me.role === 'customer') return <CustomerApp me={me} theme={theme} setTheme={setTheme} />;
 
   const branch = branches.find((b) => b.id === branchId);
+  const rejected = queue.filter((i) => i.rejected).length;
+  const waiting = queue.length - rejected;
+  // Logging in needs the internet, so warn before anyone logs out of a laptop that is offline or still holds orders.
+  const doLogout = () => {
+    if (!online && !window.confirm('This laptop is offline. If you log out you cannot log back in until the network returns. Log out?')) return;
+    if (online && waiting > 0 && !window.confirm('Orders are still waiting to upload. They stay safe on this laptop and upload after you log in again with the network. Log out?')) return;
+    logout();
+  };
   const logo = theme === 'light' ? '/jekaplay-wordmark-black.png' : '/jekaplay-wordmark-green.png';
   const canHelp = ['owner', 'admin', 'supervisor'].includes(me.role);
   const isMgr = canHelp;
@@ -95,9 +144,41 @@ function Main() {
         <button className="icon" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Switch light or dark">
           {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
         </button>
-        <button className="icon" onClick={logout} aria-label="Log out"><LogOut size={18} /></button>
+        <button className="icon" onClick={doLogout} aria-label="Log out"><LogOut size={18} /></button>
       </header>
       <div className="mu" style={{ marginBottom: 4 }}>{me.full_name} · {ROLE_LABEL[me.role] || me.role}</div>
+
+      {(!online || queue.length > 0) && (
+        <button className="card" onClick={() => setShowQueue(true)} style={{ width: '100%', textAlign: 'left', margin: '0 0 10px' }}>
+          {online ? <CloudUpload size={16} style={{ verticalAlign: -3 }} /> : <WifiOff size={16} style={{ verticalAlign: -3 }} />}{' '}
+          <b>{online ? 'Uploading' : 'Offline'}</b>
+          <span className="mu">
+            {!online && waiting === 0 ? ' · orders will be saved on this laptop' : ''}
+            {waiting > 0 ? ' · ' + waiting + ' order' + (waiting > 1 ? 's' : '') + (online ? ' waiting to upload' : ' saved on this laptop') : ''}
+            {rejected > 0 ? ' · ' + rejected + ' need' + (rejected > 1 ? '' : 's') + ' attention' : ''}
+          </span>
+        </button>
+      )}
+
+      {showQueue && (
+        <div className="scrim" onClick={() => setShowQueue(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="row"><h2>Orders on this laptop</h2><button className="icon" onClick={() => setShowQueue(false)} aria-label="Close"><X size={18} /></button></div>
+            {queue.length === 0 ? <div className="mu">Everything has uploaded.</div> : queue.map((i) => (
+              <div className="card" key={i.ref}>
+                <div className="row"><b>#{i.localNo}</b><span>{naira(i.slip?.total_kobo)}</span></div>
+                <div className="mu">{lagosTime(i.savedAt)}{i.userId !== me.id ? ' · taken under another login' : ''}</div>
+                {i.rejected ? (
+                  <>
+                    <div className="err">{i.rejected}</div>
+                    <button className="btn ghost" onClick={() => { if (window.confirm('Remove this order from the laptop? Do this only after it has been recorded another way.')) dismiss(i.ref); }}>Remove</button>
+                  </>
+                ) : <div className="mu">Waiting to upload</div>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {tab === 'team' ? (
         <Team me={me} />
