@@ -1,4 +1,5 @@
-const BASE = 'http://localhost:3000';
+// The backend address. Set VITE_API_URL in Netlify to override it; otherwise the live Render backend is used.
+const BASE = (import.meta.env.VITE_API_URL || 'https://jekaplay-backend.onrender.com').replace(/\/$/, '');
 const KEY = 'jekaplay_session';
 
 export class ApiError extends Error {
