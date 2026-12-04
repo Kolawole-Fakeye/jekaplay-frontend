@@ -49,14 +49,12 @@ function Main() {
 
   useEffect(() => {
     if (!session) { setMe(null); return; }
-    api('/api/auth/me', { timeoutMs: 15000 })
+    // Open at once with the details this laptop saved for the same login, then refresh them if the network answers.
+    const kept = cacheGet('me');
+    if (kept && kept.id === session.user?.id) setMe((m) => m || kept);
+    api('/api/auth/me', { timeoutMs: 8000 })
       .then((d) => { cacheSet('me', d.user); setMe(d.user); })
-      .catch((e) => {
-        // No connection: open with the details this laptop saved for the same login, instead of waiting forever.
-        if (e.status !== 0) return;
-        const kept = cacheGet('me');
-        if (kept && kept.id === session.user?.id) setMe(kept);
-      });
+      .catch(() => {});
   }, [session?.refreshToken]);
 
   useEffect(() => {
@@ -65,13 +63,11 @@ function Main() {
       setBranches(list);
       setBranchId((b) => (list.some((x) => x.id === b) ? b : list[0]?.id || ''));
     };
-    api('/api/ops/branches', { timeoutMs: 15000 })
+    const kept = cacheGet('branches_' + me.id);
+    if (kept) apply(kept);
+    api('/api/ops/branches', { timeoutMs: 8000 })
       .then((d) => { cacheSet('branches_' + me.id, d.branches); apply(d.branches); })
-      .catch((e) => {
-        if (e.status !== 0) return;
-        const kept = cacheGet('branches_' + me.id);
-        if (kept) apply(kept);
-      });
+      .catch(() => {});
   }, [me?.id, me?.must_change_pin]);
 
   // Orders taken with no network go up as soon as the connection is back, and every 30 seconds until they have.
