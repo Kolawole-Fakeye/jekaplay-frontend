@@ -85,13 +85,21 @@ export default function TakeOrder({ branch, onToast }) {
 
   const categories = useMemo(() => [...new Set((menu || []).map((m) => m.category))], [menu]);
   const byId = useMemo(() => Object.fromEntries((menu || []).map((m) => [m.id, m])), [menu]);
-  const lines = Object.entries(cart).filter(([id, n]) => n > 0 && byId[id]).map(([id, n]) => ({ ...byId[id], n }));
+  // The takeaway pack on the menu (any item with "takeaway" in its name). Pick-up and delivery orders get one
+  // automatically as soon as there is food in the order. Staff can raise, lower or remove it, and that choice wins.
+  const packItem = useMemo(() => (menu || []).find((m) => /take\s*-?\s*away/i.test(m.name || '')) || null, [menu]);
+  const eff = useMemo(() => {
+    if (!packItem || type === 'eat_in' || packItem.id in cart) return cart;
+    const hasFood = Object.entries(cart).some(([id, n]) => n > 0 && id !== packItem.id);
+    return hasFood ? { ...cart, [packItem.id]: 1 } : cart;
+  }, [cart, type, packItem]);
+  const lines = Object.entries(eff).filter(([id, n]) => n > 0 && byId[id]).map(([id, n]) => ({ ...byId[id], n }));
   const count = lines.reduce((a, l) => a + l.n, 0);
   const subtotal = lines.reduce((a, l) => a + l.price_kobo * l.n, 0);
   const zoneObj = zones.find((z) => z.id === zone);
   const fee = type === 'delivery' && zoneObj ? zoneObj.fee_kobo : 0;
 
-  const change = (id, d) => setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] || 0) + d) }));
+  const change = (id, d) => setCart((c) => ({ ...c, [id]: Math.max(0, ((id in c ? c[id] : eff[id]) || 0) + d) }));
 
   async function addCustomer() {
     setSheetError('');
@@ -165,9 +173,9 @@ export default function TakeOrder({ branch, onToast }) {
             {!m.is_available && <span className="badge">Not available now</span>}
           </div>
           <div className="qty">
-            {(cart[m.id] || 0) > 0 && (<>
+            {(eff[m.id] || 0) > 0 && (<>
               <button className="qb" onClick={() => change(m.id, -1)} aria-label={'Remove one ' + m.name}><Minus size={18} /></button>
-              <span>{cart[m.id]}</span>
+              <span>{eff[m.id]}</span>
             </>)}
             <button className="qb add" disabled={!m.is_available} onClick={() => change(m.id, 1)} aria-label={'Add ' + m.name}><Plus size={18} /></button>
           </div>
