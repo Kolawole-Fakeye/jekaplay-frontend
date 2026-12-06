@@ -20,14 +20,15 @@ const CSS = `
   #slip-print{display:block;width:${BODY_MM}mm;margin:0 auto;padding:3mm 0 8mm;color:#000;background:#fff;font:${FS}px/1.35 Arial,Helvetica,sans-serif}
   #slip-print .c{text-align:center}
   #slip-print .brand{font-size:${FS + 8}px;font-weight:800;letter-spacing:.5px}
-  #slip-print .big{font-size:${FS + 8}px;font-weight:800;line-height:1.1}
-  #slip-print .code{font-size:${FS + 8}px;font-weight:800;letter-spacing:4px}
+  #slip-print .big{font-size:${FS + 3}px;font-weight:700;line-height:1.1}
+  #slip-print .code{font-size:${FS + 3}px;font-weight:700;letter-spacing:2px}
   #slip-print .r{display:flex;justify-content:space-between;gap:6px}
   #slip-print .r span:first-child{min-width:0;overflow-wrap:anywhere}
   #slip-print .r span:last-child{white-space:nowrap}
   #slip-print hr{border:0;border-top:1px dashed #000;margin:5px 0}
   #slip-print .tot{font-size:${FS + 2}px;font-weight:800}
   #slip-print .sm{font-size:${FS - 1}px}
+  #slip-print .tiny{font-size:${FS - 3}px}
   #slip-print .it{font-size:${FS + 1}px;font-weight:800;text-transform:uppercase;line-height:1.2;overflow-wrap:anywhere}
   #slip-print .pr{text-align:right;font-size:${FS + 1}px;font-weight:800}
   #slip-print .flag{border:2px solid #000;text-align:center;font-weight:800;padding:2px 0;margin:4px 0;letter-spacing:1px}
@@ -86,6 +87,7 @@ function SlipPaper({ s }) {
       <div className="c sm">Hand this slip to the service counter to collect your meal.</div>
       <div className="c sm" style={{ marginTop: 3 }}>Thank you!</div>
       {s.print_no > 1 && <div className="c sm" style={{ marginTop: 3 }}>Printed {fmt(s.printed_at)}</div>}
+      <div className="c tiny" style={{ marginTop: 4 }}>{(s.offline ?? navigator.onLine === false) ? 'Printed offline' : 'Printed online'}</div>
     </div>,
     document.body
   );
