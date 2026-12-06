@@ -117,7 +117,7 @@ export default function TakeOrder({ branch, onToast }) {
   function saveOffline(body, ref, placedAt) {
     const localNo = nextLocalNo();
     const data = {
-      order_no: localNo, pickup_code: body.pickup_code, placed_at: placedAt,
+      order_no: localNo, pickup_code: body.pickup_code, placed_at: placedAt, offline: true,
       branch: branch.name, order_type: body.order_type, customer: customer?.full_name || null,
       notes: body.notes, delivery_fee_kobo: fee, total_kobo: subtotal + fee, print_no: 1, printed_at: placedAt,
       items: lines.map((l) => ({ name: l.name, quantity: l.n, line_total_kobo: l.price_kobo * l.n })),
