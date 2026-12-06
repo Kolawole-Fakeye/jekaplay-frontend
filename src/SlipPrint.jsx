@@ -91,10 +91,12 @@ function SlipPaper({ s }) {
   );
 }
 
-// Fetches the order's slip from the server and prints it. Lives outside any list so a screen refresh cannot interrupt a print.
-export function SlipRunner({ orderId, onDone, onToast }) {
-  const [slip, setSlip] = useState(null);
+// Prints an order's slip. Normally it fetches the slip from the server; for an order saved on this laptop with no
+// network, the slip is handed in directly (given) and nothing is fetched. Lives outside any list so a screen refresh cannot interrupt a print.
+export function SlipRunner({ orderId, slip: given, onDone, onToast }) {
+  const [slip, setSlip] = useState(given || null);
   useEffect(() => {
+    if (given) return undefined;
     let live = true;
     api(`/api/ops/orders/${orderId}/slip`)
       .then((d) => { if (live) setSlip(d.slip); })
@@ -113,16 +115,16 @@ export function SlipRunner({ orderId, onDone, onToast }) {
 }
 
 // A button that prints (or reprints) one order's slip. With auto, it prints as soon as it appears.
-export function SlipButton({ orderId, label = 'Print slip', className = 'btn', style, auto = false, once = false, onToast }) {
+export function SlipButton({ orderId, slip, label = 'Print slip', className = 'btn', style, auto = false, once = false, onToast }) {
   const [on, setOn] = useState(false);
   const [printed, setPrinted] = useState(false);
-  useEffect(() => { if (auto) setOn(true); }, [orderId]);
+  useEffect(() => { if (auto) setOn(true); }, [orderId, slip]);
   return (
     <>
       <button className={className} style={style} disabled={on || printed} onClick={() => setOn(true)}>
         <Printer size={16} style={{ verticalAlign: -3 }} /> {on ? 'Printing…' : printed ? 'Slip printed' : label}
       </button>
-      {on && <SlipRunner orderId={orderId} onToast={onToast} onDone={() => { setOn(false); if (once) setPrinted(true); }} />}
+      {on && <SlipRunner orderId={orderId} slip={slip} onToast={onToast} onDone={() => { setOn(false); if (once) setPrinted(true); }} />}
     </>
   );
 }
