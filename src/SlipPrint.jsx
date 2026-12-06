@@ -14,7 +14,7 @@ const FS = SLIP_MM <= 58 ? 11 : 12;
 const CSS = `
 #slip-print{display:none}
 @media print{
-  @page{margin:0}
+  @page{size:${SLIP_MM}mm auto;margin:0}
   html,body{background:#fff!important;margin:0!important;padding:0!important}
   body>*:not(#slip-print){display:none!important}
   #slip-print{display:block;width:${BODY_MM}mm;margin:0 auto;padding:3mm 0 8mm;color:#000;background:#fff;font:${FS}px/1.35 Arial,Helvetica,sans-serif}
@@ -48,33 +48,11 @@ export function getPrintMode() {
 }
 function setPrintMode(m) { try { localStorage.setItem(MODE_KEY, m); } catch { /* ignore */ } }
 
-// Makes the printed page exactly as long as this slip, so no blank paper comes out after it.
-// (Browsers ignore a page height of "auto", so the slip is measured and the real height is written in.)
-function fitPage() {
-  try {
-    const el = document.getElementById('slip-print');
-    if (!el) return;
-    const before = el.getAttribute('style');
-    el.style.cssText = `display:block;position:absolute;left:-9999px;top:0;visibility:hidden;width:${BODY_MM}mm;padding:3mm 0 8mm;font:${FS}px/1.35 Arial,Helvetica,sans-serif`;
-    const mm = Math.ceil((el.offsetHeight * 25.4) / 96) + 2;
-    if (before === null) el.removeAttribute('style');
-    else el.setAttribute('style', before);
-    let tag = document.getElementById('slip-page-size');
-    if (!tag) {
-      tag = document.createElement('style');
-      tag.id = 'slip-page-size';
-      document.head.appendChild(tag);
-    }
-    tag.textContent = `@media print{@page{size:${BODY_MM}mm ${mm}mm;margin:0}}`;
-  } catch { /* if measuring fails, the slip still prints at the printer's own page length */ }
-}
-
 function emit(slip) {
   if (getPrintMode() === 'rawbt') {
     window.location.href = slipToRawBtLink(slip, { naira, fmt });
     return;
   }
-  fitPage();
   window.print();
 }
 
