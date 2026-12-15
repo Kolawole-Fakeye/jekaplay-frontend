@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { api, naira } from './api.js';
+import { getQueue } from './offline.js';
 import Compare from './Compare.jsx';
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
@@ -12,6 +13,18 @@ export default function Reports({ branch, onGo }) {
   const [r, setR] = useState(null);
   const [locked, setLocked] = useState(null);
   const [error, setError] = useState('');
+  const [loads, setLoads] = useState(0);
+  const [closeError, setCloseError] = useState('');
+
+  async function closeDay() {
+    setCloseError('');
+    if (getQueue().length > 0) return setCloseError(`${getQueue().length} order(s) on this device have not uploaded. Connect to the internet and wait.`);
+    if (!window.confirm(`Close ${date}? This cannot be undone.`)) return;
+    try {
+      await api('/api/manage/reports/close', { method: 'POST', body: { branch_id: branch.id, date } });
+      setLoads((n) => n + 1);
+    } catch (e) { setCloseError(e.message); }
+  }
 
   useEffect(() => {
     if (mode !== 'day') return;
@@ -22,7 +35,7 @@ export default function Reports({ branch, onGo }) {
         if (e.status === 403 && /inventory/i.test(e.message)) setLocked(e.message);
         else setError(e.message);
       });
-  }, [branch.id, date, mode]);
+  }, [branch.id, date, mode, loads]);
 
   return (
     <div>
@@ -51,6 +64,21 @@ export default function Reports({ branch, onGo }) {
             <div className="card" style={{ margin: 0 }}><div className="mu">Orders</div><div className="big">{r.totals.orders}</div></div>
             <div className="card" style={{ margin: 0 }}><div className="mu">Sales</div><div className="big">{naira(r.totals.revenue_kobo)}</div></div>
           </div>
+
+          {r.closed ? (
+            <div className="card" style={{ marginTop: 12 }}>
+              <b>Day closed by {r.closed.by}</b>
+              <div className="mu">{new Date(r.closed.closed_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })} · {r.closed.orders} orders · {naira(r.closed.sales_kobo)}</div>
+              {(r.closed.orders !== r.totals.orders || Number(r.closed.sales_kobo) !== Number(r.totals.revenue_kobo)) && <div className="err">Sales have changed since closing. Check late uploads or late payments.</div>}
+            </div>
+          ) : (<button className="btn" style={{ marginTop: 12 }} onClick={closeDay}>Close day</button>)}
+          {closeError && <div className="err">{closeError}</div>}
+
+          <h2 className="group">Payments received</h2>
+          {(r.payments || []).map((p) => <div className="row" key={p.method}><span>{p.method.toUpperCase()} <span className="mu">· {p.orders}</span></span><b>{naira(p.amount_kobo)}</b></div>)}
+          <h2 className="group">Unpaid orders</h2>
+          {(r.unpaid || []).length === 0 && <div className="card mu">None.</div>}
+          {(r.unpaid || []).map((u) => <div className="row" key={u.staff}><span>{u.staff} <span className="mu">· {u.orders}</span></span><b>{naira(u.amount_kobo)}</b></div>)}
 
           <h2 className="group">Ingredient check</h2>
           {r.ingredient_check.length === 0 && <div className="card mu">No inventory entered for this day.</div>}
