@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, ShoppingBag, X, Search, UserPlus } from 'lucide-react';
 import { api, naira, getSession } from './api.js';
 import { SlipButton } from './SlipPrint.jsx';
-import { newRef, nextLocalNo, saveMenu, loadMenu, cacheSet, cacheGet, enqueue, getQueue } from './offline.js';
+import { newRef, nextLocalNo, saveMenu, loadMenu, cacheSet, cacheGet, enqueue, getQueue, getHeld, addHeld, releaseHeld } from './offline.js';
 
 const ALL = 'All';
 const TYPES = [['eat_in', 'Eat-in'], ['pickup', 'Pick-up'], ['delivery', 'Delivery']];
@@ -113,27 +113,30 @@ export default function TakeOrder({ branch, onToast }) {
     setCart({}); setOpen(false); setCustomer(null); setNotes(''); setAddress('');
   }
 
-  // No connection: keep the order on this laptop (it uploads later) and show a slip that prints with no network.
-  function saveOffline(body, ref, placedAt) {
-    const localNo = nextLocalNo();
-    const data = {
-      order_no: localNo, pickup_code: body.pickup_code, placed_at: placedAt, offline: true,
-      branch: branch.name, order_type: body.order_type, customer: customer?.full_name || null,
-      notes: body.notes, delivery_fee_kobo: fee, total_kobo: subtotal + fee, print_no: 1, printed_at: placedAt,
-      items: lines.map((l) => ({ name: l.name, quantity: l.n, line_total_kobo: l.price_kobo * l.n })),
-    };
-    const ok = enqueue({ ref, userId: getSession()?.user?.id || null, body, localNo, slip: data, savedAt: placedAt });
-    if (!ok) { setSheetError('This laptop could not save the order. Write it on paper and tell the supervisor.'); return; }
-    setSlip({ local: true, no: localNo, code: body.pickup_code, total: subtotal + fee, data });
-    onToast('Saved on this laptop. It uploads when the network returns.');
-    clearOrder();
+  const [held, setHeld] = useState(getHeld);
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30000); return () => clearInterval(t); }, []);
+  const me = getSession()?.user?.id || null;
+  const mine = held.filter((i) => i.userId === me);
+
+  // Sends the order, or keeps it on this laptop to upload later. Returns the saved order, or null when offline.
+  async function send(body, extra) {
+    if (Date.now() - serverFailedAt >= LOCAL_FIRST_MS) {
+      try {
+        const d = await api('/api/ops/orders', { method: 'POST', body, timeoutMs: 3000 });
+        serverFailedAt = 0;
+        return d.order;
+      } catch (e) {
+        if (e?.status !== 0) throw e;
+        serverFailedAt = Date.now();
+      }
+    }
+    if (!enqueue({ ref: body.client_ref, userId: me, body, ...extra })) throw new Error('This laptop could not save the order. Write it on paper and tell the supervisor.');
+    return null;
   }
 
   async function place() {
     setBusy(true); setSheetError('');
-    // The same reference and pick-up code go with every attempt, so an order that reached the server but whose
-    // reply was lost is never saved twice, and its slip code always matches.
-    const ref = newRef();
     const placedAt = new Date().toISOString();
     const body = {
       branch_id: branch.id, order_type: type, customer_id: customer?.id || null,
@@ -141,24 +144,52 @@ export default function TakeOrder({ branch, onToast }) {
       delivery_address: type === 'delivery' ? address : null,
       notes: notes || null,
       items: lines.map((l) => ({ menu_item_id: l.id, quantity: l.n })),
-      client_ref: ref, placed_at: placedAt, pickup_code: makeCode(branch.id),
+      client_ref: newRef(), placed_at: placedAt, pickup_code: makeCode(branch.id), hold: true,
     };
-    // The network has just failed: print from this laptop at once, with no waiting.
-    if (Date.now() - serverFailedAt < LOCAL_FIRST_MS) {
-      saveOffline(body, ref, placedAt);
-      setBusy(false);
-      return;
-    }
+    const localNo = nextLocalNo();
+    const data = {
+      order_no: localNo, pickup_code: body.pickup_code, placed_at: placedAt,
+      branch: branch.name, order_type: type, customer: customer?.full_name || null,
+      notes: body.notes, delivery_fee_kobo: fee, total_kobo: subtotal + fee, print_no: 1,
+      items: lines.map((l) => ({ name: l.name, quantity: l.n, line_total_kobo: l.price_kobo * l.n })),
+    };
     try {
-      const d = await api('/api/ops/orders', { method: 'POST', body, timeoutMs: 3000 });
-      serverFailedAt = 0;
-      setSlip({ id: d.order.id, no: d.order.order_no, total: subtotal + fee });
-      onToast('Order #' + d.order.order_no + ' recorded');
+      const order = await send(body, { localNo, slip: data, savedAt: placedAt });
+      if (order) { data.order_no = order.order_no; data.pickup_code = order.pickup_code; body.pickup_code = order.pickup_code; }
+      if (!addHeld({ ref: body.client_ref, userId: me, body, localNo, data })) throw new Error('This laptop could not hold the order. Tell the supervisor.');
+      setHeld(getHeld());
+      onToast('Order #' + data.order_no + ' is awaiting payment');
       clearOrder();
-    } catch (e) {
-      if (e?.status === 0) { serverFailedAt = Date.now(); saveOffline(body, ref, placedAt); }
-      else setSheetError(e.message);
-    } finally { setBusy(false); }
+    } catch (e) { setSheetError(e.message); }
+    setBusy(false);
+  }
+
+  async function pay(item, method) {
+    if (busy || !window.confirm(`Payment received by ${method.toUpperCase()} for #${item.data.order_no}, ${naira(item.data.total_kobo)}? This cannot be undone.`)) return;
+    setBusy(true);
+    try {
+      const order = await send({ ...item.body, payment_method: method }, { localNo: item.localNo, slip: item.data, savedAt: item.data.placed_at });
+      releaseHeld(item.ref); setHeld(getHeld());
+      const total = item.data.total_kobo;
+      if (order) setSlip({ id: order.id, no: order.order_no, total });
+      else setSlip({ local: true, no: item.data.order_no, code: item.data.pickup_code, total, data: { ...item.data, offline: true, printed_at: new Date().toISOString() } });
+    } catch (e) { onToast(e.message); }
+    setBusy(false);
+  }
+
+  // Once a day, someone confirms the laptop's date before any order is taken. Works offline.
+  const clockDay = new Date().toLocaleDateString('en-CA');
+  const [okDay, setOkDay] = useState(() => localStorage.getItem('jekaplay_datecheck'));
+  if (okDay !== clockDay) {
+    return (
+      <div className="card" style={{ textAlign: 'center' }}>
+        <p className="mu">This device says today is</p>
+        <h2>{new Date().toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2>
+        <p>{new Date().toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' })}</p>
+        <button className="btn" onClick={() => { localStorage.setItem('jekaplay_datecheck', clockDay); setOkDay(clockDay); }}>Yes, that is correct</button>
+        <p className="mu small">If it is wrong, do not take orders yet. Correct the date and time on this device, then reload.</p>
+      </div>
+    );
   }
 
   if (error) return <div className="err">{error}</div>;
@@ -188,6 +219,20 @@ export default function TakeOrder({ branch, onToast }) {
       <div className="eyebrow">{branch.name}</div>
       <h1 className="h1">Take an <b>order</b></h1>
       <p className="sub">Tap + to add dishes. The order is saved against your login.</p>
+      {mine.length > 0 && (
+        <div style={{ marginBottom: 12 }}>
+          <h2 className="group">Awaiting payment ({mine.length})</h2>
+          {mine.map((i) => (
+            <div className="card" key={i.ref} style={{ borderLeft: '6px solid #d97706' }}>
+              <div className="row"><b>#{i.data.order_no}</b><b>{naira(i.data.total_kobo)}</b></div>
+              <div className="mu">{i.data.items.map((l) => l.quantity + '× ' + l.name).join(', ')} · {Math.max(0, Math.round((Date.now() - new Date(i.data.placed_at)) / 60000))} min</div>
+              <div className="seg" style={{ marginTop: 8 }}>
+                {[['pos', 'Paid · POS'], ['transfer', 'Transfer'], ['cash', 'Cash']].map(([v, l]) => <button key={v} disabled={busy} onClick={() => pay(i, v)}>{l}</button>)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {savedMenu && <div className="card" style={{ marginBottom: 10 }}><b>Offline.</b> <span className="mu">Using the menu saved on this laptop. Orders are kept here and upload when the network returns.</span></div>}
       <div className="chips">
         {[ALL, ...categories].map((c) => <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}
@@ -256,7 +301,7 @@ export default function TakeOrder({ branch, onToast }) {
               <div className="row total"><span>Total</span><span>{naira(subtotal + fee)}</span></div>
             </div>
             {sheetError && <div className="err">{sheetError}</div>}
-            <button className="btn" disabled={busy || (type === 'delivery' && !zoneObj)} onClick={place}>{busy ? 'Saving…' : 'Place order'}</button>
+            <button className="btn" disabled={busy || (type === 'delivery' && !zoneObj)} onClick={place}>{busy ? 'Saving…' : 'Hold for payment'}</button>
           </div>
         </div>
       )}
