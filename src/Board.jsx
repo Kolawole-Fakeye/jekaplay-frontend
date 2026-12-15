@@ -31,7 +31,6 @@ export default function Board({ branch, role, onToast }) {
   const prev = useRef(null);
   const audio = useRef(null);
   const canReprint = ['owner', 'admin', 'supervisor'].includes(role);
-  const canCancel = role === 'owner'; // only the overall admin can cancel an order
 
   async function load() {
     try {
@@ -126,9 +125,6 @@ export default function Board({ branch, role, onToast }) {
           <button className="btn act" disabled={busyId === o.id} onClick={() => move(o, act.to)}>{busyId === o.id ? 'Saving…' : act.label}</button>
         )}
         {canReprint && <button className="link" onClick={() => setPrintId(o.id)}>Reprint slip</button>}
-        {canCancel && o.status !== 'completed' && (
-          <button className="link danger" disabled={busyId === o.id} onClick={() => window.confirm('Cancel order #' + o.order_no + '? Stock is put back.') && move(o, 'cancelled')}>Cancel order</button>
-        )}
       </div>
     );
   }
