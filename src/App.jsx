@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ShoppingBag, ReceiptText, LogOut, Sun, Moon, ClipboardList, Users, UserCog, Package, BarChart3, MoreHorizontal, Utensils, PackageCheck, WifiOff, CloudUpload, X } from 'lucide-react';
 import { api, getSession, onSession, logout, naira, lagosTime } from './api.js';
-import { cacheGet, cacheSet, getQueue, onQueue, syncQueue, dismiss } from './offline.js';
+import { cacheGet, cacheSet, getQueue, onQueue, syncQueue } from './offline.js';
 import { Auth, SetPin } from './Login.jsx';
 import { LegalPage } from './Legal.jsx';
 import CustomerApp from './CustomerApp.jsx';
@@ -167,7 +167,7 @@ function Main() {
                 {i.rejected ? (
                   <>
                     <div className="err">{i.rejected}</div>
-                    <button className="btn ghost" onClick={() => { if (window.confirm('Remove this order from the laptop? Do this only after it has been recorded another way.')) dismiss(i.ref); }}>Remove</button>
+                    <div className="mu">Kept on this laptop. Show this to the supervisor.</div>
                   </>
                 ) : <div className="mu">Waiting to upload</div>}
               </div>
