@@ -70,7 +70,7 @@ export const onQueue = (fn) => {
 
 // Returns false if this laptop could not store the order (storage full or blocked). Staff must then write it on paper.
 export function enqueue(item) {
-  return setQueue([...getQueue(), item]);
+  return setQueue([...getQueue().filter((i) => i.ref !== item.ref), item]);
 }
 export function dismiss(ref) {
   setQueue(getQueue().filter((i) => i.ref !== ref));
@@ -89,7 +89,7 @@ export async function syncQueue(api, userId) {
       if (item.rejected || item.userId !== userId) continue;
       try {
         await api('/api/ops/orders', { method: 'POST', body: item.body, timeoutMs: 20000 });
-        setQueue(getQueue().filter((i) => i.ref !== item.ref));
+        setQueue(getQueue().filter((i) => !(i.ref === item.ref && i.body.payment_method === item.body.payment_method)));
         uploaded += 1;
       } catch (e) {
         const st = typeof e?.status === 'number' ? e.status : 0;
@@ -104,3 +104,8 @@ export async function syncQueue(api, userId) {
   }
   return { uploaded };
 }
+
+// ---- orders waiting for payment on this laptop. Nothing removes one except payment. ----
+export const getHeld = () => read('jekaplay_held', []);
+export const addHeld = (item) => write('jekaplay_held', [...getHeld(), item]);
+export const releaseHeld = (ref) => write('jekaplay_held', getHeld().filter((i) => i.ref !== ref));
