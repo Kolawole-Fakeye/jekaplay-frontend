@@ -3,7 +3,7 @@ import { Plus, X, Trash2 } from 'lucide-react';
 import { api } from './api.js';
 
 const naira = (kobo) => '₦' + (Number(kobo) / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 });
-const EMPTY = { id: null, name: '', category: '', price: '', description: '', is_active: true, recipe: [] };
+const EMPTY = { id: null, name: '', category: '', price: '', description: '', is_active: true, recipe: [], outlets: [] };
 
 export default function Menu({ onToast }) {
   const [items, setItems] = useState(null);
@@ -26,6 +26,16 @@ export default function Menu({ onToast }) {
 
   const categories = [...new Set((items || []).map((i) => i.category).filter(Boolean))];
 
+  function openNew() {
+    setFormError('');
+    const base = (items || []).find((i) => i.outlets?.length)?.outlets || [];
+    setForm({ ...EMPTY, outlets: base.map((o) => ({ branch_id: o.branch_id, branch: o.branch, is_available: true, price: '' })) });
+  }
+
+  function setOutlet(idx, patch) {
+    setForm((f) => ({ ...f, outlets: f.outlets.map((o, i) => (i === idx ? { ...o, ...patch } : o)) }));
+  }
+
   function openEdit(it) {
     setFormError('');
     setForm({
@@ -36,6 +46,12 @@ export default function Menu({ onToast }) {
       description: it.description || '',
       is_active: it.is_active,
       recipe: it.recipe.map((r) => ({ ingredient_id: r.ingredient_id, qty: String(Number(r.qty_per_portion)) })),
+      outlets: (it.outlets || []).map((o) => ({
+        branch_id: o.branch_id,
+        branch: o.branch,
+        is_available: o.is_available,
+        price: o.price_kobo === null || o.price_kobo === undefined ? '' : String(Number(o.price_kobo) / 100),
+      })),
     });
   }
 
@@ -61,6 +77,12 @@ export default function Menu({ onToast }) {
     if (lines.some((l) => !(Number(l.qty) > 0))) return setFormError('Each ingredient needs an amount above zero');
     if (new Set(lines.map((l) => l.ingredient_id)).size !== lines.length) return setFormError('An ingredient is listed twice');
     const recipe = lines.map((l) => ({ ingredient_id: l.ingredient_id, qty_per_portion: Number(l.qty) }));
+    if (form.outlets.some((o) => o.price !== '' && !(Number(o.price) >= 0))) return setFormError('Enter each outlet price in naira, or leave it blank');
+    const outlets = form.outlets.map((o) => ({
+      branch_id: o.branch_id,
+      is_available: o.is_available,
+      price_kobo: o.price === '' ? null : Math.round(Number(o.price) * 100),
+    }));
     setBusy(true);
     try {
       if (form.id) {
@@ -69,12 +91,14 @@ export default function Menu({ onToast }) {
           body: { name: form.name.trim(), price_kobo: priceKobo, description: form.description.trim(), is_active: form.is_active },
         });
         await api('/api/menu-admin/items/' + form.id + '/recipe', { method: 'PUT', body: { lines: recipe } });
+        if (outlets.length) await api('/api/menu-admin/items/' + form.id + '/outlets', { method: 'PUT', body: { outlets } });
         onToast('Dish updated');
       } else {
-        await api('/api/menu-admin/items', {
+        const made = await api('/api/menu-admin/items', {
           method: 'POST',
           body: { name: form.name.trim(), category: form.category.trim(), price_kobo: priceKobo, description: form.description.trim() || null, recipe },
         });
+        if (outlets.length) await api('/api/menu-admin/items/' + made.item.id + '/outlets', { method: 'PUT', body: { outlets } });
         onToast('Dish added');
       }
       setForm(null);
@@ -101,7 +125,7 @@ export default function Menu({ onToast }) {
       <div className="eyebrow">Menu</div>
       <h1 className="h1">Dishes and <b>recipes</b></h1>
       <p className="sub">Change prices, switch dishes off and set how much of each ingredient goes into one portion. The stock check uses these amounts.</p>
-      <button className="btn" onClick={() => { setFormError(''); setForm({ ...EMPTY }); }}><Plus size={16} style={{ verticalAlign: -3 }} /> Add a dish</button>
+      <button className="btn" onClick={openNew}><Plus size={16} style={{ verticalAlign: -3 }} /> Add a dish</button>
       {error && <div className="err">{error}</div>}
       {!items && !error && <div className="center">Loading…</div>}
 
@@ -118,6 +142,14 @@ export default function Menu({ onToast }) {
                 <span className="big">{naira(it.base_price_kobo)}</span>
                 <span className="mu">{it.recipe.length === 0 ? 'No recipe yet' : it.recipe.length + ' ingredient' + (it.recipe.length > 1 ? 's' : '')}</span>
               </div>
+              {(() => {
+                const off = (it.outlets || []).filter((o) => !o.is_available).map((o) => o.branch);
+                const diff = (it.outlets || []).filter((o) => o.is_available && o.price_kobo !== null && Number(o.price_kobo) !== Number(it.base_price_kobo));
+                return (<>
+                  {off.length > 0 && <div className="mu" style={{ fontSize: 13 }}>Not sold at: {off.join(', ')}</div>}
+                  {diff.map((o) => <div className="mu" style={{ fontSize: 13 }} key={o.branch_id}>{o.branch}: {naira(o.price_kobo)}</div>)}
+                </>);
+              })()}
               <div className="seg" style={{ marginTop: 10 }}>
                 <button onClick={() => openEdit(it)}>Edit</button>
                 <button onClick={() => toggle(it)}>{it.is_active ? 'Switch off' : 'Switch on'}</button>
@@ -146,6 +178,20 @@ export default function Menu({ onToast }) {
 
             <label>Description (optional)</label>
             <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+
+            {form.outlets.length > 0 && (<>
+              <h2 className="group">Outlets</h2>
+              <div className="mu">Switch the dish on or off for each outlet. Leave the price blank to use the price above.</div>
+              {form.outlets.map((o, idx) => (
+                <div key={o.branch_id} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1, margin: 0 }}>
+                    <input type="checkbox" style={{ width: 'auto' }} checked={o.is_available} onChange={(e) => setOutlet(idx, { is_available: e.target.checked })} />
+                    <span>{o.branch}</span>
+                  </label>
+                  <input type="number" inputMode="decimal" min="0" step="any" style={{ maxWidth: 120 }} placeholder={form.price ? '₦' + form.price : 'Price'} disabled={!o.is_available} value={o.price} onChange={(e) => setOutlet(idx, { price: e.target.value })} />
+                </div>
+              ))}
+            </>)}
 
             <h2 className="group">Recipe for one portion</h2>
             {form.recipe.length === 0 && <div className="mu">No ingredients yet. Add the ones this dish uses.</div>}
