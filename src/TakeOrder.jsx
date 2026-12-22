@@ -164,11 +164,11 @@ export default function TakeOrder({ branch, onToast }) {
     setBusy(false);
   }
 
-  async function pay(item, method) {
-    if (busy || !window.confirm(`Payment received by ${method.toUpperCase()} for #${item.data.order_no}, ${naira(item.data.total_kobo)}? This cannot be undone.`)) return;
+  async function pay(item) {
+    if (busy || !window.confirm(`Payment received for #${item.data.order_no}, ${naira(item.data.total_kobo)}? This cannot be undone.`)) return;
     setBusy(true);
     try {
-      const order = await send({ ...item.body, payment_method: method }, { localNo: item.localNo, slip: item.data, savedAt: item.data.placed_at });
+      const order = await send({ ...item.body, paid: true }, { localNo: item.localNo, slip: item.data, savedAt: item.data.placed_at });
       releaseHeld(item.ref); setHeld(getHeld());
       const total = item.data.total_kobo;
       if (order) setSlip({ id: order.id, no: order.order_no, total });
@@ -226,9 +226,7 @@ export default function TakeOrder({ branch, onToast }) {
             <div className="card" key={i.ref} style={{ borderLeft: '6px solid #d97706' }}>
               <div className="row"><b>#{i.data.order_no}</b><b>{naira(i.data.total_kobo)}</b></div>
               <div className="mu">{i.data.items.map((l) => l.quantity + '× ' + l.name).join(', ')} · {Math.max(0, Math.round((Date.now() - new Date(i.data.placed_at)) / 60000))} min</div>
-              <div className="seg" style={{ marginTop: 8 }}>
-                {[['pos', 'Paid · POS'], ['transfer', 'Transfer'], ['cash', 'Cash']].map(([v, l]) => <button key={v} disabled={busy} onClick={() => pay(i, v)}>{l}</button>)}
-              </div>
+              <button className="btn" style={{ marginTop: 8 }} disabled={busy} onClick={() => pay(i)}>{busy ? 'Please wait…' : 'Payment received'}</button>
             </div>
           ))}
         </div>
