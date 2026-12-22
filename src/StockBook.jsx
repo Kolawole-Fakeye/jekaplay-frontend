@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, naira } from './api.js';
+import StockSetup from './StockSetup.jsx';
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
 const show = (v) => (v === null || v === undefined ? '—' : String(Number(v)));
@@ -56,6 +57,7 @@ export default function StockBook({ branch, role, onToast }) {
   const [error, setError] = useState('');
   const [drafts, setDrafts] = useState({});
   const [busy, setBusy] = useState('');
+  const [mode, setMode] = useState('book');
 
   async function load() {
     try {
@@ -104,10 +106,28 @@ export default function StockBook({ branch, role, onToast }) {
   const flagged = (data?.items || []).filter((i) => flagsOf(i).length > 0);
   const bag = data?.rice_bag_check;
 
+  const modeSwitch = isOwner && (
+    <div className="seg" style={{ margin: '8px 0 12px' }}>
+      <button className={mode === 'book' ? 'on' : ''} onClick={() => setMode('book')}>Daily book</button>
+      <button className={mode === 'setup' ? 'on' : ''} onClick={() => setMode('setup')}>Setup</button>
+    </div>
+  );
+  if (isOwner && mode === 'setup') {
+    return (
+      <div>
+        <div className="eyebrow">Stock book</div>
+        <h1 className="h1">Stock <b>setup</b></h1>
+        {modeSwitch}
+        <StockSetup branch={branch} onToast={onToast} />
+      </div>
+    );
+  }
+
   return (
     <div>
       <div className="eyebrow">Stock book</div>
       <h1 className="h1">Store and <b>kitchen</b></h1>
+      {modeSwitch}
       <label>Day</label>
       <input type="date" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} />
       {data?.closed && <div className="card"><span className="badge warn">Day closed</span> <span className="mu">Only the Overall admin can change this day.</span></div>}
