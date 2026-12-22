@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ShoppingBag, ReceiptText, LogOut, Sun, Moon, ClipboardList, Users, UserCog, Package, BarChart3, MoreHorizontal, Utensils, PackageCheck, BookOpen, WifiOff, CloudUpload, X } from 'lucide-react';
+import { ShoppingBag, ReceiptText, LogOut, Sun, Moon, ClipboardList, Users, UserCog, Package, BarChart3, MoreHorizontal, Utensils, PackageCheck, BookOpen, TrendingUp, WifiOff, CloudUpload, X } from 'lucide-react';
 import { api, getSession, onSession, logout, naira, lagosTime } from './api.js';
 import { cacheGet, cacheSet, getQueue, onQueue, syncQueue } from './offline.js';
 import { Auth, SetPin } from './Login.jsx';
@@ -12,6 +12,7 @@ import StaffCustomers from './StaffCustomers.jsx';
 import Team from './Team.jsx';
 import Stock from './Stock.jsx';
 import StockBook from './StockBook.jsx';
+import Analytics from './Analytics.jsx';
 import Reports from './Reports.jsx';
 import Menu from './Menu.jsx';
 import Collect from './Collect.jsx';
@@ -121,7 +122,7 @@ function Main() {
   const isMgr = canHelp;
   const isAdmin = ['owner', 'admin'].includes(me.role);
   const isOwner = me.role === 'owner';
-  const moreTabs = ['sales', 'customers', 'team', 'menu', 'stockbook'];
+  const moreTabs = ['sales', 'customers', 'team', 'menu', 'stockbook', 'analytics'];
   const tabs = isMgr
     ? [['board', 'Orders', ClipboardList], ['order', 'New order', ShoppingBag], ['collect', 'Collect', PackageCheck], ['stock', 'Stock', Package], ['reports', 'Reports', BarChart3], ['more', 'More', MoreHorizontal]]
     : [['board', 'Orders', ClipboardList], ['order', 'New order', ShoppingBag], ['collect', 'Collect', PackageCheck], ['sales', 'My sales', ReceiptText]];
@@ -181,11 +182,13 @@ function Main() {
         <Team me={me} />
       ) : tab === 'menu' && isOwner ? (
         <Menu onToast={setToast} />
+      ) : tab === 'analytics' && isAdmin ? (
+        <Analytics />
       ) : tab === 'more' ? (
         <div>
           <div className="eyebrow">More</div>
           <h1 className="h1">Your <b>tools</b></h1>
-          {[['sales', 'My sales', 'Your last three sales', ReceiptText, true], ['customers', 'Customers', 'Find a customer or reset a PIN', Users, true], ['team', 'Team', 'Add staff, place them at outlets', UserCog, isAdmin], ['stockbook', 'Stock book', 'Daily store and kitchen count', BookOpen, isMgr], ['menu', 'Menu', 'Prices, dishes on or off, recipe amounts', Utensils, isOwner]]
+          {[['sales', 'My sales', 'Your last three sales', ReceiptText, true], ['customers', 'Customers', 'Find a customer or reset a PIN', Users, true], ['team', 'Team', 'Add staff, place them at outlets', UserCog, isAdmin], ['analytics', 'Sales analytics', 'Charts and comparing days and outlets', TrendingUp, isAdmin], ['stockbook', 'Stock book', 'Daily store and kitchen count', BookOpen, isMgr], ['menu', 'Menu', 'Prices, dishes on or off, recipe amounts', Utensils, isOwner]]
             .filter((x) => x[4])
             .map(([id, title, sub, Icon]) => (
               <button key={id} className="outlet" onClick={() => setTab(id)}><Icon size={22} /><span><b>{title}</b><div className="mu">{sub}</div></span></button>
