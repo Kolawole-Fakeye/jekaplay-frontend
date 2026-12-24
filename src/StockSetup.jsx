@@ -113,7 +113,13 @@ export default function StockSetup({ branch, onToast }) {
         </div>
       )}
 
-      {data && <button className="btn" onClick={openNew}><Plus size={16} style={{ verticalAlign: -3 }} /> Add an item</button>}
+      {data && (
+        <div className="card">
+          <b>Add a new stock item</b>
+          <div className="mu">Use this when you start buying something that is not in the stock book yet, such as a new ingredient or drink. It has nothing to do with the rice yield above.</div>
+          <button className="btn" style={{ marginTop: 10 }} onClick={openNew}><Plus size={16} style={{ verticalAlign: -3 }} /> Add a new stock item</button>
+        </div>
+      )}
 
       {['food', 'drink', 'store'].filter((s) => groups[s]).map((s) => (
         <div key={s}>
@@ -141,7 +147,7 @@ export default function StockSetup({ branch, onToast }) {
       {form && (
         <div className="scrim" onClick={() => !busy && setForm(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="row"><h2>{form.id ? form.name : 'Add an item'}</h2><button className="icon" onClick={() => setForm(null)} aria-label="Close"><X size={18} /></button></div>
+            <div className="row"><h2>{form.id ? form.name : 'Add a new stock item'}</h2><button className="icon" onClick={() => setForm(null)} aria-label="Close"><X size={18} /></button></div>
 
             {!form.id && (<>
               <label>Item name</label>
