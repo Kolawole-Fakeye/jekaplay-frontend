@@ -24,6 +24,7 @@ export default function Menu({ onToast }) {
   }
   useEffect(() => { load(); }, []);
 
+  const [search, setSearch] = useState('');
   const categories = [...new Set((items || []).map((i) => i.category).filter(Boolean))];
 
   function openNew() {
@@ -118,7 +119,9 @@ export default function Menu({ onToast }) {
 
   const unitOf = (id) => ingredients.find((i) => i.id === id)?.unit || '';
   const groups = {};
-  (items || []).forEach((it) => { (groups[it.category || 'Other'] ||= []).push(it); });
+  const q = search.trim().toLowerCase();
+  const visible = (items || []).filter((it) => !q || it.name.toLowerCase().includes(q) || (it.category || '').toLowerCase().includes(q));
+  visible.forEach((it) => { (groups[it.category || 'Other'] ||= []).push(it); });
 
   return (
     <div>
@@ -126,6 +129,8 @@ export default function Menu({ onToast }) {
       <h1 className="h1">Dishes and <b>recipes</b></h1>
       <p className="sub">Change prices, switch dishes off and set how much of each ingredient goes into one portion. The stock check uses these amounts.</p>
       <button className="btn" onClick={openNew}><Plus size={16} style={{ verticalAlign: -3 }} /> Add a dish</button>
+      {items && <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search dishes" style={{ marginTop: 12 }} />}
+      {items && q && visible.length === 0 && <div className="card mu">No dish matches "{search.trim()}".</div>}
       {error && <div className="err">{error}</div>}
       {!items && !error && <div className="center">Loading…</div>}
 
