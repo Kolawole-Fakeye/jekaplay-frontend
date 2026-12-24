@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Warehouse, ChefHat, ChevronDown, ChevronUp } from 'lucide-react';
 import { api, naira } from './api.js';
 import StockSetup from './StockSetup.jsx';
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
 const show = (v) => (v === null || v === undefined ? '—' : String(Number(v)));
-const SECTION_NAMES = { food: 'Food', drink: 'Drinks', store: 'Ingredients and supplies' };
+const SECS = { store: [['food', 'Food'], ['drink', 'Drinks'], ['store', 'Ingredients']], kitchen: [['food', 'Food'], ['drink', 'Drinks']] };
 const VIEW_INFO = {
   store: ['Store', 'Stock kept in the store room: bought, released to the kitchen, and counted.'],
   kitchen: ['Kitchen', 'What the kitchen works with today: opening, added, sold, and counted.'],
@@ -56,6 +57,7 @@ export default function StockBook({ branch, role, onToast }) {
   const isAdmin = role === 'owner' || role === 'admin';
   const [date, setDate] = useState(today());
   const [view, setView] = useState('store');
+  const [sec, setSec] = useState({ store: 'food', kitchen: 'food' });
   const [search, setSearch] = useState('');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -105,13 +107,88 @@ export default function StockBook({ branch, role, onToast }) {
     } catch (e) { onToast(e.message); } finally { setBusy(''); }
   }
 
-  const inView = useMemo(() => (data?.items || []).filter((i) => (view === 'store' ? i.has_store : i.has_kitchen)), [data, view]);
-  const counted = inView.filter((i) => (view === 'store' ? i.store_manual : i.kitchen_manual) !== null).length;
-  const q = search.trim().toLowerCase();
-  const shown = q ? inView.filter((i) => i.name.toLowerCase().includes(q)) : inView;
-  const groups = ['food', 'drink', 'store'].map((sid) => [sid, shown.filter((i) => i.section === sid)]).filter(([, list]) => list.length > 0);
   const flagged = (data?.items || []).filter((i) => flagsOf(i).length > 0);
   const bag = data?.rice_bag_check;
+
+  const renderCard = (it, v) => {
+          const dr = drafts[it.stock_item_id] || {};
+          const unit = v === 'store' ? it.store_unit : it.kitchen_unit;
+          const flag = v === 'store'
+            ? diffText(it.store_flag, it.store_diff, it.store_diff_kobo, it.store_unit)
+            : diffText(it.kitchen_flag, it.kitchen_diff, it.kitchen_diff_kobo, it.kitchen_unit);
+          const dirty = Object.keys(dr).length > 0;
+          const y = v === 'kitchen' ? it.yield_check : null;
+          return (
+            <div className="card" key={it.stock_item_id}>
+              <div className="row">
+                <b>{it.name}</b>
+                <span className="mu">{unit || 'unit not set'}</span>
+              </div>
+              {fieldsFor(it, v).map(([f, label, kind, hint]) => {
+                const value = it[f];
+                const editable = (kind === 'admin' || kind === 'once') && canEdit(kind, value);
+                return (
+                  <div className="row" key={f}>
+                    <span>{label}{hint && editable && <div className="mu" style={{ fontSize: 12 }}>{hint}</div>}</span>
+                    {editable ? (
+                      <input
+                        style={{ maxWidth: 110, textAlign: 'right' }}
+                        type="number" inputMode="decimal" min="0" step="any"
+                        value={dr[f] !== undefined ? dr[f] : (value === null || Number(value) === 0 ? '' : String(Number(value)))}
+                        placeholder={show(value)}
+                        onChange={(e) => setDraft(it.stock_item_id, f, e.target.value)}
+                      />
+                    ) : kind === 'sys' && value === null ? (
+                      <span className="mu">Hidden until counted</span>
+                    ) : (
+                      <b>{show(value)}</b>
+                    )}
+                  </div>
+                );
+              })}
+              {flag && <div className="row"><span className="badge warn">{flag}</span></div>}
+              {y && y.status !== 'ok' && <div className="row"><span className="badge warn">Yield {y.status === 'shortage' ? 'short by ' : 'extra '}{y.amount} scoops (expected {y.expected_min} to {y.expected_max})</span></div>}
+              {y && y.status === 'ok' && <div className="mu">Yield is within the allowed range.</div>}
+              <label>Notes</label>
+              <textarea rows={2} value={dr.notes !== undefined ? dr.notes : (it.notes || '')} onChange={(e) => setDraft(it.stock_item_id, 'notes', e.target.value)} placeholder="Explain any difference" />
+              {dirty && <button className="btn" style={{ marginTop: 10 }} disabled={busy === it.stock_item_id} onClick={() => save(it)}>{busy === it.stock_item_id ? 'Saving…' : 'Save ' + it.name}</button>}
+            </div>
+          );
+  };
+
+  const renderPanel = (v) => {
+    const list = (data?.items || []).filter((i) => (v === 'store' ? i.has_store : i.has_kitchen));
+    const done = list.filter((i) => (v === 'store' ? i.store_manual : i.kitchen_manual) !== null).length;
+    const isOpen = view === v;
+    const secs = SECS[v];
+    const q = search.trim().toLowerCase();
+    const shown = q ? list.filter((i) => i.name.toLowerCase().includes(q)) : list.filter((i) => i.section === sec[v]);
+    const Icon = v === 'store' ? Warehouse : ChefHat;
+    return (
+      <div className="card" key={v} style={{ marginTop: 12 }}>
+        <div role="button" tabIndex={0} onClick={() => setView(isOpen ? null : v)} onKeyDown={(e) => e.key === 'Enter' && setView(isOpen ? null : v)}
+          style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+          <Icon size={20} />
+          <h2 style={{ margin: 0, flex: 1 }}>{VIEW_INFO[v][0]}</h2>
+          <span className="badge">{done} of {list.length} counted</span>
+          {isOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+        </div>
+        {isOpen && (<>
+          <div className="mu" style={{ marginTop: 6 }}>{VIEW_INFO[v][1]}</div>
+          <div className="seg" style={{ flexWrap: 'wrap', marginTop: 10 }}>
+            {secs.map(([id, label]) => (
+              <button key={id} className={!q && sec[v] === id ? 'on' : ''} onClick={() => { setSearch(''); setSec((x) => ({ ...x, [v]: id })); }}>
+                {label} ({list.filter((i) => i.section === id).length})
+              </button>
+            ))}
+          </div>
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={'Search the ' + VIEW_INFO[v][0].toLowerCase() + ' items'} style={{ marginTop: 10 }} />
+          {shown.length === 0 && <div className="mu" style={{ marginTop: 10 }}>{q ? 'No item matches "' + search.trim() + '".' : 'Nothing here yet.'}</div>}
+          {shown.map((it) => renderCard(it, v))}
+        </>)}
+      </div>
+    );
+  };
 
   const modeSwitch = isOwner && (
     <div className="seg" style={{ margin: '8px 0 12px' }}>
@@ -159,67 +236,7 @@ export default function StockBook({ branch, role, onToast }) {
           </div>
         )}
 
-        <div className="seg" style={{ marginTop: 12 }}>
-          <button className={view === 'store' ? 'on' : ''} onClick={() => setView('store')}>Store</button>
-          <button className={view === 'kitchen' ? 'on' : ''} onClick={() => setView('kitchen')}>Kitchen</button>
-        </div>
-        <div className="card" style={{ marginTop: 12 }}>
-          <div className="row"><h2 style={{ margin: 0 }}>{VIEW_INFO[view][0]}</h2><span className="badge">{counted} of {inView.length} counted</span></div>
-          <div className="mu">{VIEW_INFO[view][1]}</div>
-        </div>
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={'Search the ' + VIEW_INFO[view][0].toLowerCase() + ' items'} style={{ marginTop: 12 }} />
-        {shown.length === 0 && <div className="card mu">{q ? 'No item matches "' + search.trim() + '".' : 'Nothing to show here.'}</div>}
-
-        {groups.map(([sid, list]) => (
-          <div key={sid}>
-            <h2 className="group">{SECTION_NAMES[sid]} <span className="mu">({list.length})</span></h2>
-            {list.map((it) => {
-          const dr = drafts[it.stock_item_id] || {};
-          const unit = view === 'store' ? it.store_unit : it.kitchen_unit;
-          const flag = view === 'store'
-            ? diffText(it.store_flag, it.store_diff, it.store_diff_kobo, it.store_unit)
-            : diffText(it.kitchen_flag, it.kitchen_diff, it.kitchen_diff_kobo, it.kitchen_unit);
-          const dirty = Object.keys(dr).length > 0;
-          const y = view === 'kitchen' ? it.yield_check : null;
-          return (
-            <div className="card" key={it.stock_item_id}>
-              <div className="row">
-                <b>{it.name}</b>
-                <span className="mu">{unit || 'unit not set'}</span>
-              </div>
-              {fieldsFor(it, view).map(([f, label, kind, hint]) => {
-                const value = it[f];
-                const editable = (kind === 'admin' || kind === 'once') && canEdit(kind, value);
-                return (
-                  <div className="row" key={f}>
-                    <span>{label}{hint && editable && <div className="mu" style={{ fontSize: 12 }}>{hint}</div>}</span>
-                    {editable ? (
-                      <input
-                        style={{ maxWidth: 110, textAlign: 'right' }}
-                        type="number" inputMode="decimal" min="0" step="any"
-                        value={dr[f] !== undefined ? dr[f] : (value === null || Number(value) === 0 ? '' : String(Number(value)))}
-                        placeholder={show(value)}
-                        onChange={(e) => setDraft(it.stock_item_id, f, e.target.value)}
-                      />
-                    ) : kind === 'sys' && value === null ? (
-                      <span className="mu">Hidden until counted</span>
-                    ) : (
-                      <b>{show(value)}</b>
-                    )}
-                  </div>
-                );
-              })}
-              {flag && <div className="row"><span className="badge warn">{flag}</span></div>}
-              {y && y.status !== 'ok' && <div className="row"><span className="badge warn">Yield {y.status === 'shortage' ? 'short by ' : 'extra '}{y.amount} scoops (expected {y.expected_min} to {y.expected_max})</span></div>}
-              {y && y.status === 'ok' && <div className="mu">Yield is within the allowed range.</div>}
-              <label>Notes</label>
-              <textarea rows={2} value={dr.notes !== undefined ? dr.notes : (it.notes || '')} onChange={(e) => setDraft(it.stock_item_id, 'notes', e.target.value)} placeholder="Explain any difference" />
-              {dirty && <button className="btn" style={{ marginTop: 10 }} disabled={busy === it.stock_item_id} onClick={() => save(it)}>{busy === it.stock_item_id ? 'Saving…' : 'Save ' + it.name}</button>}
-            </div>
-          );
-            })}
-          </div>
-        ))}
+        {['store', 'kitchen'].map(renderPanel)}
       </>)}
     </div>
   );
