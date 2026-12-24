@@ -4,7 +4,11 @@ import StockSetup from './StockSetup.jsx';
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
 const show = (v) => (v === null || v === undefined ? '—' : String(Number(v)));
-const SECTIONS = [['food', 'Food'], ['drink', 'Drinks'], ['store', 'Ingredients']];
+const SECTION_NAMES = { food: 'Food', drink: 'Drinks', store: 'Ingredients and supplies' };
+const VIEW_INFO = {
+  store: ['Store', 'Stock kept in the store room: bought, released to the kitchen, and counted.'],
+  kitchen: ['Kitchen', 'What the kitchen works with today: opening, added, sold, and counted.'],
+};
 
 // How each figure behaves. admin = Admin or Owner records it; once = entered once, then only the Owner can change it;
 // sys = worked out by the system; ro = shown only.
@@ -52,7 +56,7 @@ export default function StockBook({ branch, role, onToast }) {
   const isAdmin = role === 'owner' || role === 'admin';
   const [date, setDate] = useState(today());
   const [view, setView] = useState('store');
-  const [section, setSection] = useState('food');
+  const [search, setSearch] = useState('');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [drafts, setDrafts] = useState({});
@@ -101,8 +105,11 @@ export default function StockBook({ branch, role, onToast }) {
     } catch (e) { onToast(e.message); } finally { setBusy(''); }
   }
 
-  const items = useMemo(() => (data?.items || []).filter((i) => i.section === section && (view === 'store' ? i.has_store : i.has_kitchen)), [data, section, view]);
-  const counted = items.filter((i) => (view === 'store' ? i.store_manual : i.kitchen_manual) !== null).length;
+  const inView = useMemo(() => (data?.items || []).filter((i) => (view === 'store' ? i.has_store : i.has_kitchen)), [data, view]);
+  const counted = inView.filter((i) => (view === 'store' ? i.store_manual : i.kitchen_manual) !== null).length;
+  const q = search.trim().toLowerCase();
+  const shown = q ? inView.filter((i) => i.name.toLowerCase().includes(q)) : inView;
+  const groups = ['food', 'drink', 'store'].map((sid) => [sid, shown.filter((i) => i.section === sid)]).filter(([, list]) => list.length > 0);
   const flagged = (data?.items || []).filter((i) => flagsOf(i).length > 0);
   const bag = data?.rice_bag_check;
 
@@ -156,13 +163,17 @@ export default function StockBook({ branch, role, onToast }) {
           <button className={view === 'store' ? 'on' : ''} onClick={() => setView('store')}>Store</button>
           <button className={view === 'kitchen' ? 'on' : ''} onClick={() => setView('kitchen')}>Kitchen</button>
         </div>
-        <div className="seg" style={{ marginTop: 8 }}>
-          {SECTIONS.map(([id, label]) => <button key={id} className={section === id ? 'on' : ''} onClick={() => setSection(id)}>{label}</button>)}
+        <div className="card" style={{ marginTop: 12 }}>
+          <div className="row"><h2 style={{ margin: 0 }}>{VIEW_INFO[view][0]}</h2><span className="badge">{counted} of {inView.length} counted</span></div>
+          <div className="mu">{VIEW_INFO[view][1]}</div>
         </div>
-        <div className="mu" style={{ marginTop: 8 }}>{counted} of {items.length} counted</div>
-        {items.length === 0 && <div className="card mu">{section === 'store' && view === 'kitchen' ? 'Ingredients are counted in the store only.' : 'Nothing to show here.'}</div>}
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={'Search the ' + VIEW_INFO[view][0].toLowerCase() + ' items'} style={{ marginTop: 12 }} />
+        {shown.length === 0 && <div className="card mu">{q ? 'No item matches "' + search.trim() + '".' : 'Nothing to show here.'}</div>}
 
-        {items.map((it) => {
+        {groups.map(([sid, list]) => (
+          <div key={sid}>
+            <h2 className="group">{SECTION_NAMES[sid]} <span className="mu">({list.length})</span></h2>
+            {list.map((it) => {
           const dr = drafts[it.stock_item_id] || {};
           const unit = view === 'store' ? it.store_unit : it.kitchen_unit;
           const flag = view === 'store'
@@ -206,7 +217,9 @@ export default function StockBook({ branch, role, onToast }) {
               {dirty && <button className="btn" style={{ marginTop: 10 }} disabled={busy === it.stock_item_id} onClick={() => save(it)}>{busy === it.stock_item_id ? 'Saving…' : 'Save ' + it.name}</button>}
             </div>
           );
-        })}
+            })}
+          </div>
+        ))}
       </>)}
     </div>
   );
