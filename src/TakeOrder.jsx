@@ -28,6 +28,7 @@ export default function TakeOrder({ branch, onToast }) {
   const [menu, setMenu] = useState(null);
   const [error, setError] = useState('');
   const [cat, setCat] = useState('');
+  const [search, setSearch] = useState('');
   const [cart, setCart] = useState({});
   const [open, setOpen] = useState(false);
   const [type, setType] = useState('eat_in');
@@ -232,10 +233,16 @@ export default function TakeOrder({ branch, onToast }) {
         </div>
       )}
       {savedMenu && <div className="card" style={{ marginBottom: 10 }}><b>Offline.</b> <span className="mu">Using the menu saved on this laptop. Orders are kept here and upload when the network returns.</span></div>}
+      {menu && <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search dishes" style={{ marginBottom: 10 }} />}
       <div className="chips">
         {[ALL, ...categories].map((c) => <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}
       </div>
-      {cat === ALL
+      {search.trim()
+        ? (() => {
+          const found = (menu || []).filter((m) => m.name.toLowerCase().includes(search.trim().toLowerCase()));
+          return found.length === 0 ? <div className="card mu">No dish matches "{search.trim()}".</div> : found.map(dish);
+        })()
+        : cat === ALL
         ? categories.map((c) => (
           <section key={c}>
             <h2 className="group">{c}</h2>
