@@ -16,7 +16,7 @@ const HERO = {
   maxWidth: 480,
   aspectRatio: '16 / 9',
   objectFit: 'cover',
-  objectPosition: 'center 25%',
+  objectPosition: 'center',
   borderRadius: 18,
   display: 'block',
   margin: '4px auto 14px',
@@ -54,10 +54,9 @@ export function Auth({ theme }) {
       <div className="welcome">
         <div className="glow" />
         <img className="w-logo" src={logoFor(theme)} alt="Jekaplay, the Streets’ Food HQ" />
-        <div className="sticker">₦1,000 meal<br />+ free beef</div>
-        <img src="/hero-plates.webp" alt="Two friends sharing jollof rice with beef and chicken fried rice" style={HERO} />
-        <h1 className="w-h1">Real street food.<br /><b>Zero queue.</b></h1>
-        <p className="sub">Order from Unilag, LASU or Orile-Iganmu. Pay when you collect.</p>
+        <img src="/hero-plates.webp?v=2" alt="A Jekaplay takeaway pack of spaghetti with fried chicken and sausage" style={HERO} />
+        <h1 className="w-h1">Hungry but low on Funds?<br /><b>We Dey for you!</b><span style={{ display: 'block', fontSize: '0.5em', fontWeight: 600, opacity: 0.8, marginTop: 6 }}>(Unilag, Lasu, Orile-Iganmu)</span></h1>
+        <p className="sub">Don’t dull. ORDER HERE TO JUMP THE QUEUE 😉</p>
         <button className="btn big" onClick={() => setView('signup')}>Order now</button>
         <button className="btn ghost" onClick={() => { pick('customer'); setView('login'); }}>I already have an account</button>
         <button className="link" onClick={() => { pick('staff'); setView('login'); }}>Staff login</button>
