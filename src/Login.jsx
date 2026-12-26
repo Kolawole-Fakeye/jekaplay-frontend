@@ -55,7 +55,23 @@ export function Auth({ theme }) {
         <div className="glow" />
         <img className="w-logo" src={logoFor(theme)} alt="Jekaplay, the Streets’ Food HQ" />
         <img src="/hero-plates.webp?v=2" alt="A Jekaplay takeaway pack of spaghetti with fried chicken and sausage" style={HERO} />
-        <h1 className="w-h1">Hungry but low on Funds?<br /><b>We Dey for you!</b><span style={{ display: 'block', fontSize: '0.5em', fontWeight: 600, opacity: 0.8, marginTop: 6 }}>(Unilag, Lasu, Orile-Iganmu)</span></h1>
+        <style>{`
+          .we-dey { display: inline-block; position: relative; margin-top: 4px; padding: 0 6px 8px; transform: rotate(-2deg);
+            background: linear-gradient(90deg, #2fd25b, #a3f03c); -webkit-background-clip: text; background-clip: text;
+            -webkit-text-fill-color: transparent; color: transparent; animation: we-dey-sway 4.5s ease-in-out infinite; }
+          .we-dey::after { content: ''; position: absolute; left: 6px; right: 6px; bottom: 0; height: 8px;
+            background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Cpath d='M0 4 Q4 0 8 4 T16 4' fill='none' stroke='%232fd25b' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x; background-size: 16px 8px; opacity: .85; }
+          .we-dey::before { content: '✦'; position: absolute; right: -6px; top: -10px; font-size: .42em; -webkit-text-fill-color: #c8f76a; color: #c8f76a;
+            animation: we-dey-twinkle 2.6s ease-in-out infinite; }
+          @keyframes we-dey-sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(-0.6deg) translateY(-1px); } }
+          @keyframes we-dey-twinkle { 0%, 100% { opacity: .25; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+          @media (prefers-reduced-motion: reduce) { .we-dey, .we-dey::before { animation: none; } }
+        `}</style>
+        <h1 className="w-h1" style={{ fontSize: 'clamp(28px, 9vw, 44px)', lineHeight: 1.08 }}>
+          Hungry but low<br />on Funds?<br />
+          <span className="we-dey">We Dey for you!</span>
+          <span style={{ display: 'block', fontSize: '0.46em', fontWeight: 600, opacity: 0.8, marginTop: 8 }}>(Unilag, Lasu, Orile-Iganmu)</span>
+        </h1>
         <p className="sub">Don’t dull. ORDER HERE TO JUMP THE QUEUE 😉</p>
         <button className="btn big" onClick={() => setView('signup')}>Order now</button>
         <button className="btn ghost" onClick={() => { pick('customer'); setView('login'); }}>I already have an account</button>
