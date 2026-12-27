@@ -14,7 +14,7 @@ const weak = (p) => /^(\d)\1+$/.test(p) || ['1234', '4321', '1212', '2580', '085
 const HERO = {
   width: '100%',
   maxWidth: 480,
-  aspectRatio: '16 / 9',
+  aspectRatio: '2 / 1',
   objectFit: 'cover',
   objectPosition: 'center',
   borderRadius: 18,
@@ -69,10 +69,10 @@ export function Auth({ theme }) {
         `}</style>
         <h1 className="w-h1" style={{ fontSize: 'clamp(28px, 9vw, 44px)', lineHeight: 1.08 }}>
           Hungry but low<br />on Funds?<br />
-          <span className="we-dey">We Dey for you!</span>
+          <span className="we-dey">We Dey for You!</span>
           <span style={{ display: 'block', fontSize: '0.46em', fontWeight: 600, opacity: 0.8, marginTop: 8 }}>(Unilag, Lasu, Orile-Iganmu)</span>
         </h1>
-        <p className="sub">Don’t dull. ORDER HERE TO JUMP THE QUEUE 😉</p>
+        <p className="sub">Don’t dull. ORDER HERE TO JUMP THE <span style={{ whiteSpace: 'nowrap' }}>QUEUE<img src="/chef-wink.webp" alt="" aria-hidden="true" style={{ height: 84, width: 'auto', verticalAlign: 'middle', marginLeft: 6 }} /></span></p>
         <button className="btn big" onClick={() => setView('signup')}>Order now</button>
         <button className="btn ghost" onClick={() => { pick('customer'); setView('login'); }}>I already have an account</button>
         <button className="link" onClick={() => { pick('staff'); setView('login'); }}>Staff login</button>
