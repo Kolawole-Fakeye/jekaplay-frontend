@@ -14,12 +14,12 @@ const weak = (p) => /^(\d)\1+$/.test(p) || ['1234', '4321', '1212', '2580', '085
 const HERO = {
   width: '100%',
   maxWidth: 480,
-  aspectRatio: '2 / 1',
+  aspectRatio: '2.3 / 1',
   objectFit: 'cover',
   objectPosition: 'center',
   borderRadius: 18,
   display: 'block',
-  margin: '4px auto 14px',
+  margin: '2px auto 10px',
   boxShadow: '0 10px 30px rgba(0,0,0,.35)',
 };
 
@@ -70,9 +70,16 @@ export function Auth({ theme }) {
         <h1 className="w-h1" style={{ fontSize: 'clamp(28px, 9vw, 44px)', lineHeight: 1.08 }}>
           Hungry but low<br />on Funds?<br />
           <span className="we-dey">We Dey for You!</span>
-          <span style={{ display: 'block', fontSize: '0.46em', fontWeight: 600, opacity: 0.8, marginTop: 8 }}>(Unilag, Lasu, Orile-Iganmu)</span>
+          <span style={{ display: 'block', fontSize: '0.46em', fontWeight: 600, opacity: 0.8, marginTop: 8 }}>(UNILAG, LASU, Orile-Iganmu)</span>
         </h1>
-        <p className="sub">Don’t dull. ORDER HERE TO JUMP THE <span style={{ whiteSpace: 'nowrap' }}>QUEUE<img src="/chef-wink.webp" alt="" aria-hidden="true" style={{ height: 84, width: 'auto', verticalAlign: 'middle', marginLeft: 6 }} /></span></p>
+        <div className="sub" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, margin: '2px 0 10px', textAlign: 'left' }}>
+          <div style={{ lineHeight: 1.2 }}>
+            <div style={{ fontSize: 16 }}>Don’t dull.</div>
+            <div style={{ fontSize: 19, fontWeight: 800, color: 'var(--tx)', letterSpacing: '-0.01em' }}>ORDER HERE TO</div>
+            <div style={{ fontSize: 19, fontWeight: 800, color: 'var(--acc)', letterSpacing: '-0.01em' }}>JUMP THE QUEUE</div>
+          </div>
+          <img src="/chef-wink.webp" alt="" aria-hidden="true" style={{ height: 88, width: 'auto', display: 'block' }} />
+        </div>
         <button className="btn big" onClick={() => setView('signup')}>Order now</button>
         <button className="btn ghost" onClick={() => { pick('customer'); setView('login'); }}>I already have an account</button>
         <button className="link" onClick={() => { pick('staff'); setView('login'); }}>Staff login</button>
